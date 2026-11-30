@@ -60,6 +60,6 @@ application {
 
 run {
     if (project.hasProperty("jvmArgs")) {
-        application.applicationDefaultJvmArgs += (project.property("jvmArgs") as String).split("\\s+")
+        application.applicationDefaultJvmArgs += (project.property("jvmArgs") as String).trim().split(Regex("\\s+"))
     }
 }

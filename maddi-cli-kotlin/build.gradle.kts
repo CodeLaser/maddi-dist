@@ -91,5 +91,5 @@ application {
 // ⚠ appended to applicationDefaultJvmArgs, not given to the task: `jvmArgs(...)` on `run` REPLACES that convention,
 // and the javac --add-exports went with it (IllegalAccessError on BasicJavacTask)
 if (project.hasProperty("jvmArgs")) {
-    application.applicationDefaultJvmArgs += (project.property("jvmArgs") as String).split("\\s+")
+    application.applicationDefaultJvmArgs += (project.property("jvmArgs") as String).trim().split(Regex("\\s+"))
 }
