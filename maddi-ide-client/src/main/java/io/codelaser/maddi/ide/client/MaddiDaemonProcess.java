@@ -153,11 +153,6 @@ public final class MaddiDaemonProcess implements Closeable {
         return buildStamp;
     }
 
-    /** The maddi release the running daemon belongs to, from its handshake; {@code "unknown"} if it did not say. */
-    public synchronized String maddiVersion() {
-        return maddiVersion;
-    }
-
     /** Send an analyze request; blocks until the daemon returns {@code result} or {@code error}. */
     public synchronized JsonNode analyze(String requestId, Object config, Consumer<JsonNode> onStatus)
             throws IOException {
