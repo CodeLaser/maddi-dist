@@ -22,6 +22,7 @@ import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
@@ -325,7 +326,7 @@ public final class AnalysisModel {
         /** Never null: an older daemon's frame has no whys. */
         @Override
         public List<Why> whys() {
-            return whys == null ? List.of() : whys;
+            return Objects.requireNonNullElse(whys, List.of());
         }
     }
 

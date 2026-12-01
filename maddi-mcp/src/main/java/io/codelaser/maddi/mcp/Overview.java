@@ -112,8 +112,7 @@ public final class Overview {
                 return AFTER.matcher(a).replaceAll("after=…");
             }
         }
-        String property = type.properties() == null ? null : type.properties().get("immutableType");
-        return property != null ? property : "(no verdict)";
+        return type.properties().getOrDefault("immutableType", "(no verdict)");
     }
 
     /*

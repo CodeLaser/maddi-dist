@@ -25,6 +25,7 @@ import java.util.Map;
 import java.util.TreeMap;
 
 import io.codelaser.maddi.ide.client.AnalysisModel;
+import java.util.Objects;
 
 /**
  * Questions about one analysis result, answered in the MCP process: the daemon sends every element's annotations
@@ -276,6 +277,6 @@ public final class Verdicts {
     }
 
     private static <T> List<T> nonNull(List<T> list) {
-        return list == null ? List.of() : list;
+        return Objects.requireNonNullElse(list, List.of());
     }
 }

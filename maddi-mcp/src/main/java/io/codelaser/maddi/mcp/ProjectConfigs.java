@@ -38,6 +38,7 @@ import io.codelaser.maddi.inspection.api.resource.BuildFiles;
 import io.codelaser.maddi.project.config.BuildFileCheck;
 import io.codelaser.maddi.project.config.Directories;
 import io.codelaser.maddi.project.config.DirectoriesConfiguration;
+import java.util.Objects;
 
 /**
  * The daemon's per-module {@link AnalysisModel.AnalyzeConfig}, built without an IDE: from the
@@ -137,7 +138,7 @@ public final class ProjectConfigs {
                     null, true, d.sourceRelease(), List.of("main"), testPath));
         }
         return new AnalysisModel.AnalyzeConfig(base.toString(), d.sdkHome(),
-                d.sourceEncoding() == null ? "UTF-8" : d.sourceEncoding(), d.jdkModules(), List.of(), List.of(),
+                Objects.requireNonNullElse(d.sourceEncoding(), "UTF-8"), d.jdkModules(), List.of(), List.of(),
                 List.of(), false, false, sets);
     }
 

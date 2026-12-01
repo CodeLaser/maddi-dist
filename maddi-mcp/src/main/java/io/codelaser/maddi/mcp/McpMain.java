@@ -33,6 +33,7 @@ import io.modelcontextprotocol.server.McpServer;
 import io.modelcontextprotocol.server.McpSyncServer;
 import io.modelcontextprotocol.server.transport.StdioServerTransportProvider;
 import io.modelcontextprotocol.spec.McpSchema;
+import java.util.Objects;
 
 /**
  * {@code maddi-mcp}: an MCP server on stdin/stdout. Options, each with an environment variable as fallback:
@@ -187,6 +188,6 @@ public final class McpMain {
 
     private static String version() {
         String version = McpMain.class.getPackage().getImplementationVersion();
-        return version == null ? "dev" : version;
+        return Objects.requireNonNullElse(version, "dev");
     }
 }

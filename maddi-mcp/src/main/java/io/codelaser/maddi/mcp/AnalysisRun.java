@@ -27,6 +27,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.JsonNodeFactory;
 
 import io.codelaser.maddi.ide.client.AnalysisModel;
+import java.util.Objects;
 
 /**
  * One analysis of a project, from the request to its terminal frame. A run takes minutes on a large project, longer
@@ -73,7 +74,7 @@ public final class AnalysisRun {
 
     public static AnalysisRun restore(Snapshot snapshot) {
         AnalysisRun run = new AnalysisRun(snapshot.id(), snapshot.project(),
-                snapshot.scope() == null ? Map.of() : snapshot.scope());
+                Objects.requireNonNullElse(snapshot.scope(), Map.of()));
         run.state = snapshot.state();
         run.result = snapshot.result();
         run.configuration = snapshot.configuration();

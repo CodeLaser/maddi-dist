@@ -39,6 +39,7 @@ import com.intellij.openapi.ui.TextFieldWithBrowseButton;
 import com.intellij.ui.JBIntSpinner;
 import com.intellij.ui.components.JBCheckBox;
 import com.intellij.util.ui.FormBuilder;
+import java.util.Objects;
 
 /** Settings → Tools → maddi. Configures the maddi JDK (25+), the daemon, and the display surfaces. */
 public class MaddiConfigurable implements Configurable {
@@ -217,6 +218,6 @@ public class MaddiConfigurable implements Configurable {
     }
 
     private static String nullToEmpty(String s) {
-        return s == null ? "" : s;
+        return Objects.requireNonNullElse(s, "");
     }
 }

@@ -62,6 +62,7 @@ import io.codelaser.maddi.ide.client.AnalysisModel;
 import io.codelaser.maddi.ide.plugin.analysis.MaddiAnalysisService;
 import io.codelaser.maddi.ide.plugin.analysis.MaddiResultListener;
 import io.codelaser.maddi.ide.plugin.analysis.MaddiRunListener;
+import java.util.Objects;
 
 /**
  * The tool-window content: what the run is doing, what it produced, and which daemon produced it.
@@ -232,7 +233,7 @@ public class MaddiFindingsPanel extends SimpleToolWindowPanel implements Disposa
         String certainty = String.valueOf(AnalysisModel.certaintyOf(result));
         terminal = findings + " finding(s), " + elements + " annotated element(s)"
                    + (parseErrors > 0 ? ", " + parseErrors + " file(s) did NOT parse" : "")
-                   + " — outcome " + (outcome == null ? "UNKNOWN" : outcome) + " (" + certainty + ")"
+                   + " — outcome " + Objects.requireNonNullElse(outcome, "UNKNOWN") + " (" + certainty + ")"
                    + ", " + elapsedMillis + " ms";
         append("--- finished: " + terminal);
         renderState();

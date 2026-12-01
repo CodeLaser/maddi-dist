@@ -39,6 +39,7 @@ import io.codelaser.maddi.inspection.api.resource.InputConfiguration;
 import io.codelaser.maddi.inspection.resource.InputConfigurationImpl;
 import io.codelaser.maddi.inspection.resource.SourceSetImpl;
 import io.codelaser.maddi.support.SetOnce;
+import java.util.Objects;
 
 /**
  * Turns the plain-JSON {@link DaemonProtocol.AnalyzeConfig} the plugin sends into a maddi
@@ -230,7 +231,7 @@ public class InputConfigurationAssembler {
 
         if (config.classpath() != null) {
             for (DaemonProtocol.ClasspathEntry entry : config.classpath()) {
-                String scope = entry.scope() == null ? "compile" : entry.scope();
+                String scope = Objects.requireNonNullElse(entry.scope(), "compile");
                 switch (scope) {
                     case "test" -> builder.addTestClassPath(entry.path());
                     case "runtime" -> builder.addRuntimeClassPath(entry.path());
