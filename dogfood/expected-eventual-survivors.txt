@@ -108,6 +108,11 @@
 # 364 -> 365, CompilationUnitStub new, nothing lost; the same in a second run on the Mac at maddi-mod 37acd825. Its
 #   fields are a String and a 'SetOnce<List<TypeInfo>> types'. The range since the last slowTest gate holds maddi-mod#159
 #   (the holder's view) and maddi-all's guard work; which of them brought it is not traced.
+# 2026-12-03, at maddi 5174c8790, maddi-mod 729db06e, maddi-dist 1cd5264: 365 -> 373, eight new and nothing lost,
+#   the same eight on maddi-bug's branches (maddi fc366b450, maddi-mod 9e0edb84) in a run before. They are new CST types
+#   for C#: AwaitExpression, PropertyInfo, YieldBreakStatement, YieldReturnStatement and their Impls. Between 12-02 and
+#   this run the ratchet had collapsed (191 lost, every keystone null). The cause was the public static
+#   FieldReferenceImpl.onCreate diagnostic seam (maddi 589b7dc36), now removed; the census hooks into LinkGraph instead.
 io.codelaser.maddi.cst.api.analysis.Codec.PropertyValue
 io.codelaser.maddi.cst.api.analysis.Codec.TypeAndSorted
 io.codelaser.maddi.cst.api.analysis.Message
@@ -153,6 +158,7 @@ io.codelaser.maddi.cst.api.expression.AnnotationExpression.KV
 io.codelaser.maddi.cst.api.expression.ArrayInitializer
 io.codelaser.maddi.cst.api.expression.ArrayLength
 io.codelaser.maddi.cst.api.expression.Assignment
+io.codelaser.maddi.cst.api.expression.AwaitExpression
 io.codelaser.maddi.cst.api.expression.BinaryOperator
 io.codelaser.maddi.cst.api.expression.BitwiseNegation
 io.codelaser.maddi.cst.api.expression.BooleanConstant
@@ -215,6 +221,7 @@ io.codelaser.maddi.cst.api.info.MethodPrinter
 io.codelaser.maddi.cst.api.info.Modifier
 io.codelaser.maddi.cst.api.info.ParameterInfo
 io.codelaser.maddi.cst.api.info.ParameterInfo.Builder
+io.codelaser.maddi.cst.api.info.PropertyInfo
 io.codelaser.maddi.cst.api.info.TypeInfo
 io.codelaser.maddi.cst.api.info.TypeInfo.$8
 io.codelaser.maddi.cst.api.info.TypeInfo.Builder
@@ -265,6 +272,8 @@ io.codelaser.maddi.cst.api.statement.ThrowStatement
 io.codelaser.maddi.cst.api.statement.TryStatement
 io.codelaser.maddi.cst.api.statement.TryStatement.CatchClause
 io.codelaser.maddi.cst.api.statement.WhileStatement
+io.codelaser.maddi.cst.api.statement.YieldBreakStatement
+io.codelaser.maddi.cst.api.statement.YieldReturnStatement
 io.codelaser.maddi.cst.api.statement.YieldStatement
 io.codelaser.maddi.cst.api.translate.TranslationMap
 io.codelaser.maddi.cst.api.type.NamedType
@@ -323,6 +332,7 @@ io.codelaser.maddi.cst.impl.expression.AnnotationExpressionImpl.KVI
 io.codelaser.maddi.cst.impl.expression.ArrayInitializerImpl
 io.codelaser.maddi.cst.impl.expression.ArrayLengthImpl
 io.codelaser.maddi.cst.impl.expression.AssignmentImpl
+io.codelaser.maddi.cst.impl.expression.AwaitExpressionImpl
 io.codelaser.maddi.cst.impl.expression.BinaryOperatorImpl
 io.codelaser.maddi.cst.impl.expression.BitwiseNegationImpl
 io.codelaser.maddi.cst.impl.expression.BooleanConstantImpl
@@ -409,6 +419,7 @@ io.codelaser.maddi.cst.impl.info.MethodPrinterImpl
 io.codelaser.maddi.cst.impl.info.ParameterInfoImpl
 io.codelaser.maddi.cst.impl.info.ParameterInspection
 io.codelaser.maddi.cst.impl.info.ParameterInspectionImpl
+io.codelaser.maddi.cst.impl.info.PropertyInfoImpl
 io.codelaser.maddi.cst.impl.info.TypeInfoImpl
 io.codelaser.maddi.cst.impl.info.TypeInspection
 io.codelaser.maddi.cst.impl.info.TypeInspectionImpl
@@ -455,6 +466,8 @@ io.codelaser.maddi.cst.impl.statement.ThrowStatementImpl
 io.codelaser.maddi.cst.impl.statement.TryStatementImpl
 io.codelaser.maddi.cst.impl.statement.TryStatementImpl.CatchClauseImpl
 io.codelaser.maddi.cst.impl.statement.WhileStatementImpl
+io.codelaser.maddi.cst.impl.statement.YieldBreakStatementImpl
+io.codelaser.maddi.cst.impl.statement.YieldReturnStatementImpl
 io.codelaser.maddi.cst.impl.statement.YieldStatementImpl
 io.codelaser.maddi.cst.impl.translate.TranslationMapImpl
 io.codelaser.maddi.cst.impl.type.CommonType
