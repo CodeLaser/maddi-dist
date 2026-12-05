@@ -37,10 +37,12 @@ annotation, which hints are shown, and the settings:
 | `maddi.incrementalReanalysis` | off | experimental: after an edit, re-analyse only what changed; such a result is never certified |
 | `maddi.daemonXmxMb` | 4096 | the analysis process's heap, in MB |
 | `maddi.daemonInstall` | empty | a daemon built from source, for developing maddi itself |
+| `maddi.frontEnds` | empty | a directory of front ends for other languages; with one for C#, a workspace holding a `.csproj` is analysed as C# |
 
 ## Limitations
 
-- Java only; Kotlin sources are analysed by the IntelliJ plugin.
+- Java, and C# with a C# front end in `maddi.frontEnds` (one project per run); Kotlin sources are analysed by the
+  IntelliJ plugin.
 - The JDK's and libraries' sources show no hints yet.
 
 ## More

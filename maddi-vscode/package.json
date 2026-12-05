@@ -34,7 +34,8 @@
     "redhat.java"
   ],
   "activationEvents": [
-    "onLanguage:java"
+    "onLanguage:java",
+    "onLanguage:csharp"
   ],
   "main": "./out/extension.js",
   "contributes": {
@@ -96,6 +97,11 @@
           "type": "boolean",
           "default": false,
           "markdownDescription": "**Incremental re-analysis (experimental).** After an edit, re-analyze only the changed types and what depends on them, on the state the previous run left. Faster, but never certified; turn off for a full run. A change restarts the daemon."
+        },
+        "maddi.frontEnds": {
+          "type": "string",
+          "default": "",
+          "markdownDescription": "Directory of maddi front ends for languages other than Java and Kotlin, one subdirectory each (the daemon's `-Dmaddi.frontends`). With a front end for C# here, a workspace holding a `.csproj` is analysed as C#: the project of the active editor, else the first. A change restarts the daemon."
         }
       }
     },

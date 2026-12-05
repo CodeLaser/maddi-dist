@@ -9,6 +9,7 @@ import * as path from 'path';
 import * as vscode from 'vscode';
 import { PARTIAL_RESULT, PartialResult, Result, merge } from './analysisModel';
 import { buildConfig } from './configBuilder';
+import { chooseProject, csharpConfig } from './csharpProject';
 import { DaemonClient, Frame, PROTOCOL_VERSION } from './daemonClient';
 import { DaemonHandle, killDaemon, launchDaemon, launchFilePath } from './daemonLauncher';
 import { toDiagnostics } from './diagnostics';
@@ -29,6 +30,8 @@ import { ResultStore } from './results';
 let daemon: DaemonHandle | undefined;
 /** Whether the running daemon was started incremental: a change of the setting relaunches it. */
 let daemonIncremental = false;
+/** The front-end directory the running daemon was started with: a change of the setting relaunches it. */
+let daemonFrontEnds = '';
 let diagnostics: vscode.DiagnosticCollection;
 let output: vscode.OutputChannel;
 let store: ResultStore;
@@ -80,7 +83,7 @@ export function activate(context: vscode.ExtensionContext): MaddiApi {
         output,
         store,
         hints,
-        vscode.languages.registerInlayHintsProvider({ language: 'java' }, hints),
+        vscode.languages.registerInlayHintsProvider([{ language: 'java' }, { language: 'csharp' }], hints),
         // the hints follow their declarations through edits (see edits.ts)
         vscode.workspace.onDidChangeTextDocument((event) => {
             if (!isProjectJava(event.document)) return;
@@ -106,9 +109,29 @@ export function deactivate(): void {
     stopDaemon();
 }
 
-/** A Java source on disk: what the analysis reads, as opposed to a library's `jdt://` class file. */
+/**
+ * A source on disk that the analysis reads: Java, as opposed to a library's `jdt://` class file, or C#, which the
+ * daemon's C# front end reads (maddi.frontEnds).
+ */
 function isProjectJava(document: vscode.TextDocument): boolean {
-    return document.languageId === 'java' && document.uri.scheme === 'file';
+    return (document.languageId === 'java' || document.languageId === 'csharp') && document.uri.scheme === 'file';
+}
+
+/**
+ * The C# project to analyse, when this is a C# run: a front-end directory is set, the workspace holds a `.csproj`, and
+ * either the active editor is C# or the workspace has no Java source at all. Undefined: a Java run, as before.
+ */
+async function csharpProject(settings: vscode.WorkspaceConfiguration): Promise<string | undefined> {
+    if (!settings.get<string>('frontEnds')?.trim()) return undefined;
+    const projects = await vscode.workspace.findFiles('**/*.csproj', '**/{bin,obj,node_modules}/**', 200);
+    if (projects.length === 0) return undefined;
+    const active = vscode.window.activeTextEditor?.document;
+    if (active?.languageId !== 'csharp') {
+        const java = await vscode.workspace.findFiles('**/*.java', '**/{bin,obj,build,target,node_modules}/**', 1);
+        if (java.length > 0) return undefined;
+    }
+    return chooseProject(projects.map((u) => u.fsPath),
+        active?.uri.scheme === 'file' ? active.uri.fsPath : undefined);
 }
 
 function stopDaemon(): void {
@@ -214,8 +237,14 @@ async function analyze(
     settings: vscode.WorkspaceConfiguration,
     progress: vscode.Progress<{ message?: string }>): Promise<void> {
 
-    progress.report({ message: 'waiting for the Java language server' });
-    await waitForStandardServer();
+    // per folder: a workspace may hold a library beside an application
+    const closedWorld = vscode.workspace.getConfiguration('maddi', folder.uri).get<boolean>('closedWorld') ?? false;
+    const warnNearMisses = settings.get<boolean>('warnNearMisses') ?? false;
+    const project = await csharpProject(settings);
+    if (project === undefined) {
+        progress.report({ message: 'waiting for the Java language server' });
+        await waitForStandardServer();
+    }
 
     // The daemon reads the files on disk, and jdt.ls compiles them: an unsaved editor would be analysed as it was
     // last saved, so a class still being typed showed nothing. As the other front-ends do since 0.9.6, save first.
@@ -226,33 +255,34 @@ async function analyze(
     // followed on top of it (see ResultStore.beginRun)
     store.beginRun();
 
-    // The parser reads .class files, so compile before asking for anything. jdt.ls autobuilds, but a file
-    // saved a moment ago may still be in flight; this resolves only once the server's build has returned.
-    progress.report({ message: 'compiling' });
-    const status = await compileWorkspace(false);
-    if (status === CompileStatus.failed || status === CompileStatus.cancelled) {
-        throw new Error(`the Java build did not complete (${CompileStatus[status]}); fix the build first`);
-    }
-    if (status === CompileStatus.withError) {
-        // partial output still analyses: maddi tolerates a project that does not fully compile
-        output.appendLine('the Java build reported errors; analyzing what compiled');
+    if (project === undefined) {
+        // The parser reads .class files, so compile before asking for anything. jdt.ls autobuilds, but a file
+        // saved a moment ago may still be in flight; this resolves only once the server's build has returned.
+        progress.report({ message: 'compiling' });
+        const status = await compileWorkspace(false);
+        if (status === CompileStatus.failed || status === CompileStatus.cancelled) {
+            throw new Error(`the Java build did not complete (${CompileStatus[status]}); fix the build first`);
+        }
+        if (status === CompileStatus.withError) {
+            // partial output still analyses: maddi tolerates a project that does not fully compile
+            output.appendLine('the Java build reported errors; analyzing what compiled');
+        }
     }
 
     progress.report({ message: 'starting the analysis daemon' });
     const handle = await ensureDaemon(context, jdkHome, settings);
 
     progress.report({ message: 'building the project model' });
-    const config = await buildConfig(
-        (command, ...args) => vscode.commands.executeCommand(command, ...args) as Promise<unknown>,
-        {
-            jdkHome,
-            warnNearMisses: settings.get<boolean>('warnNearMisses') ?? false,
-            // per folder: a workspace may hold a library beside an application
-            closedWorld: vscode.workspace.getConfiguration('maddi', folder.uri).get<boolean>('closedWorld') ?? false,
-            workingDirectory: folder.uri.fsPath,
-        });
+    // C#: the daemon's front end reads the project itself (MSBuild), so the request names its directory only
+    const config = project !== undefined
+        ? csharpConfig(project, { jdkHome, warnNearMisses, closedWorld })
+        : await buildConfig(
+            (command, ...args) => vscode.commands.executeCommand(command, ...args) as Promise<unknown>,
+            { jdkHome, warnNearMisses, closedWorld, workingDirectory: folder.uri.fsPath });
     const sets = config.moduleSourceSets ?? [];
-    const input = sets.length > 0
+    const input = project !== undefined
+        ? `analyzing the C# project ${project}`
+        : sets.length > 0
         ? `analyzing ${sets.length} module source set(s): ${sets.map((s) => s.name).join(', ')}`
         // the flat form: jdt.ls could not describe the workspace as source sets (see moduleSourceSets)
         : `analyzing ${config.sources.length} source root(s), ${config.classpath.length} classpath entr(ies)`;
@@ -339,7 +369,9 @@ async function ensureDaemon(
     jdkHome: string,
     settings: vscode.WorkspaceConfiguration): Promise<DaemonHandle> {
     const incremental = settings.get<boolean>('incrementalReanalysis') ?? false;
-    if (daemon && daemon.process.exitCode === null && incremental === daemonIncremental) return daemon;
+    const frontEnds = settings.get<string>('frontEnds')?.trim() ?? '';
+    if (daemon && daemon.process.exitCode === null && incremental === daemonIncremental
+        && frontEnds === daemonFrontEnds) return daemon;
     stopDaemon();
 
     const configured = settings.get<string>('daemonInstall')?.trim();
@@ -362,9 +394,11 @@ async function ensureDaemon(
         jdkHome,
         maxHeapMb: settings.get<number>('daemonXmxMb') ?? 4096,
         incremental,
+        frontEnds: frontEnds.length > 0 ? frontEnds : undefined,
         log: (line) => output.appendLine(line),
     });
     daemonIncremental = incremental;
+    daemonFrontEnds = frontEnds;
     output.appendLine(`daemon listening on port ${daemon.port}`);
     return daemon;
 }

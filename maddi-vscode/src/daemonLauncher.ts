@@ -29,6 +29,8 @@ export interface LaunchOptions {
     maxHeapMb: number;
     /** Experimental: the daemon keeps the last run's state and re-analyses only what an edit changed. */
     incremental?: boolean;
+    /** The directory of front ends for other languages (`-Dmaddi.frontends`): C#'s, say. */
+    frontEnds?: string;
     timeoutMs?: number;
     /** Where the daemon's own output goes, so a failure to start is diagnosable. */
     log?: (line: string) => void;
@@ -91,6 +93,7 @@ export async function launchDaemon(options: LaunchOptions): Promise<DaemonHandle
     const launch = parseLaunchFile(fs.readFileSync(launchFile, 'utf8'), launchFile);
     const extraJvmArgs = [`-Xmx${options.maxHeapMb}m`, '-XX:+UseG1GC'];
     if (options.incremental) extraJvmArgs.push('-Dmaddi.daemon.warm=true');
+    if (options.frontEnds) extraJvmArgs.push(`-Dmaddi.frontends=${options.frontEnds}`);
     const { java, args } = daemonCommand(launch, options.jdkHome, extraJvmArgs, process.platform === 'win32');
 
     const child = spawn(java, args, {
