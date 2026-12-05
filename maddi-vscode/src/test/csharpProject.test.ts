@@ -6,7 +6,7 @@
 
 import * as assert from 'assert';
 import { test } from 'node:test';
-import { chooseProject, csharpConfig } from '../csharpProject';
+import { chooseProject, chooseSolutionOrProject, csharpConfig } from '../csharpProject';
 
 /** Which C# project a run analyses, and the request the daemon's C# front end takes for it. */
 
@@ -21,6 +21,17 @@ test('else the first by path, else none', () => {
     assert.strictEqual(chooseProject(['/w/b/B.csproj', '/w/a/A.csproj'], '/elsewhere/X.cs'), '/w/a/A.csproj');
     assert.strictEqual(chooseProject(['/w/b/B.csproj', '/w/a/A.csproj']), '/w/a/A.csproj');
     assert.strictEqual(chooseProject([]), undefined);
+});
+
+test('a solution before a project', () => {
+    const solutions = ['/w/All.sln', '/w/test/Tests.slnx'];
+    const projects = ['/w/src/Lib/Lib.csproj'];
+    assert.strictEqual(chooseSolutionOrProject(solutions, projects, '/w/src/Lib/A.cs'), '/w/All.sln');
+    assert.strictEqual(chooseSolutionOrProject(solutions, projects, '/w/test/T.cs'), '/w/test/Tests.slnx');
+    assert.strictEqual(chooseSolutionOrProject([], projects, '/w/src/Lib/A.cs'), '/w/src/Lib/Lib.csproj');
+    assert.strictEqual(chooseSolutionOrProject([], []), undefined);
+    assert.deepStrictEqual(csharpConfig('/w/All.sln', { jdkHome: '/jdk', warnNearMisses: false, closedWorld: true })
+        .sources, [{ name: 'All', path: '/w', test: false }]);
 });
 
 test('one source root, the project directory', () => {

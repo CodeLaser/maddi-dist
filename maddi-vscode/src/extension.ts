@@ -9,7 +9,7 @@ import * as path from 'path';
 import * as vscode from 'vscode';
 import { PARTIAL_RESULT, PartialResult, Result, merge } from './analysisModel';
 import { buildConfig } from './configBuilder';
-import { chooseProject, csharpConfig } from './csharpProject';
+import { chooseSolutionOrProject, csharpConfig } from './csharpProject';
 import { DaemonClient, Frame, PROTOCOL_VERSION } from './daemonClient';
 import { DaemonHandle, killDaemon, launchDaemon, launchFilePath } from './daemonLauncher';
 import { toDiagnostics } from './diagnostics';
@@ -118,19 +118,22 @@ function isProjectJava(document: vscode.TextDocument): boolean {
 }
 
 /**
- * The C# project to analyse, when this is a C# run: a front-end directory is set, the workspace holds a `.csproj`, and
+ * The C# solution or project to analyse, when this is a C# run: a front-end directory is set, the workspace holds a
+ * `.slnx`, `.sln` or `.csproj`, and
  * either the active editor is C# or the workspace has no Java source at all. Undefined: a Java run, as before.
  */
 async function csharpProject(settings: vscode.WorkspaceConfiguration): Promise<string | undefined> {
     if (!settings.get<string>('frontEnds')?.trim()) return undefined;
-    const projects = await vscode.workspace.findFiles('**/*.csproj', '**/{bin,obj,node_modules}/**', 200);
-    if (projects.length === 0) return undefined;
+    const excluded = '**/{bin,obj,node_modules}/**';
+    const solutions = await vscode.workspace.findFiles('**/*.{slnx,sln}', excluded, 200);
+    const projects = await vscode.workspace.findFiles('**/*.csproj', excluded, 200);
+    if (solutions.length === 0 && projects.length === 0) return undefined;
     const active = vscode.window.activeTextEditor?.document;
     if (active?.languageId !== 'csharp') {
         const java = await vscode.workspace.findFiles('**/*.java', '**/{bin,obj,build,target,node_modules}/**', 1);
         if (java.length > 0) return undefined;
     }
-    return chooseProject(projects.map((u) => u.fsPath),
+    return chooseSolutionOrProject(solutions.map((u) => u.fsPath), projects.map((u) => u.fsPath),
         active?.uri.scheme === 'file' ? active.uri.fsPath : undefined);
 }
 

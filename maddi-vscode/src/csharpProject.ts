@@ -8,13 +8,13 @@ import * as path from 'path';
 import { AnalyzeConfig } from './analysisModel';
 
 /**
- * A C# project as the daemon's C# front end takes it: one source root, the project's directory, which the front end
- * recognises by its `.csproj` and exports as MSBuild loads it (references, preprocessor symbols, target framework).
- * There is no jdt.ls here and nothing to compile first; the front end itself is loaded by the daemon from the
- * directory `maddi.frontEnds` names (`-Dmaddi.frontends`).
+ * C# as the daemon's C# front end takes it: one source root, the directory of a solution (`.slnx`, `.sln`) or project
+ * (`.csproj`), which the front end exports as MSBuild loads it (references, preprocessor symbols, target framework):
+ * every C# project of the solution, or the project and those it references, analysed together. There is no jdt.ls here
+ * and nothing to compile first; the front end itself is loaded by the daemon from the directory `maddi.frontEnds` names
+ * (`-Dmaddi.frontends`).
  *
- * One project per run: the daemon builds each project's library types itself, so two projects in one run would each
- * bring their own copy. The project chosen is the one holding the file in the active editor, else the first.
+ * A solution before a project. Of several, the one whose directory holds the file in the active editor, else the first.
  *
  * Like configBuilder, no `vscode` import: unit-tested without an extension host.
  */
@@ -42,7 +42,12 @@ export interface CSharpOptions {
     closedWorld: boolean;
 }
 
-/** The analysis request for one project: its directory as the one source root, named after the project. */
+/** The solution to analyse if the workspace has one, else the project; as chooseProject picks among them. */
+export function chooseSolutionOrProject(solutions: string[], projects: string[], activeFile?: string): string | undefined {
+    return chooseProject(solutions, activeFile) ?? chooseProject(projects, activeFile);
+}
+
+/** The analysis request for a solution or project: its directory as the one source root, named after it. */
 export function csharpConfig(projectFile: string, options: CSharpOptions): AnalyzeConfig {
     const directory = path.dirname(projectFile);
     return {
@@ -51,7 +56,7 @@ export function csharpConfig(projectFile: string, options: CSharpOptions): Analy
         sdkHome: options.jdkHome,
         sourceEncoding: 'UTF-8',
         jmods: ['java.base'],
-        sources: [{ name: path.basename(projectFile, '.csproj'), path: directory, test: false }],
+        sources: [{ name: path.basename(projectFile, path.extname(projectFile)), path: directory, test: false }],
         classpath: [],
         restrictToPackages: [],
         parallel: false,
