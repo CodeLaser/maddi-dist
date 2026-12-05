@@ -346,9 +346,31 @@ public class ResultCollector {
         return "OTHER";
     }
 
-    private static String uriOf(Info info) {
-        if (info == null || info.compilationUnit() == null) return null;
+    /*
+     The file an element is shown in: the first Source.uri() from the element outwards (a parameter's method, a member's
+     type, a nested type's enclosing one), else its compilation unit's. A member of a C# partial type is declared in a
+     file of its own, which its source names; a finding in its body comes with the member as its info, so the body
+     needs no URI of its own. Java and Kotlin sources have none, and take their compilation unit's as before.
+     */
+    static String uriOf(Info info) {
+        if (info == null) return null;
+        for (Info i = info; i != null; i = enclosing(i)) {
+            Source source = i.source();
+            if (source != null && source.uri() != null) return source.uri().toString();
+        }
+        if (info.compilationUnit() == null) return null;
         URI uri = info.compilationUnit().uri();
         return uri == null ? null : uri.toString();
+    }
+
+    private static Info enclosing(Info info) {
+        return switch (info) {
+            case ParameterInfo pi -> pi.methodInfo();
+            case MethodInfo mi -> mi.typeInfo();
+            case FieldInfo fi -> fi.owner();
+            case TypeInfo ti -> ti.compilationUnitOrEnclosingType().isRight()
+                    ? ti.compilationUnitOrEnclosingType().getRight() : null;
+            default -> null;
+        };
     }
 }
