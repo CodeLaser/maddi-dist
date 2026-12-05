@@ -63,6 +63,8 @@ import io.codelaser.maddi.cst.print.kotlin.KotlinPrintOptions;
 import io.codelaser.maddi.cst.print.kotlin.KotlinTranslator;
 import io.codelaser.maddi.cst.print.kotlin.KotlinWorld;
 import io.codelaser.maddi.graph.G;
+import io.codelaser.maddi.inspection.api.frontend.SourceFrontEnd;
+import io.codelaser.maddi.inspection.api.frontend.SourceFrontEnds;
 import io.codelaser.maddi.inspection.api.integration.JavaInspector;
 import io.codelaser.maddi.inspection.api.parser.ParseResult;
 import io.codelaser.maddi.inspection.api.parser.Summary;
@@ -422,8 +424,14 @@ public class WarmAnalysisService implements AnalyzeHandler {
 
         DetectKotlinSources kotlinSources = DetectKotlinSources.in(inputConfiguration);
         String kotlinUnavailable = kotlinSources.found() ? installKotlinFrontEnd() : null;
+        SourceFrontEnds frontEnds = frontEnds();
+        Path workingDirectory = inputConfiguration.workingDirectory();
+        boolean claimed = inputConfiguration.sourceSets().stream()
+                .anyMatch(set -> frontEnds.claiming(set, workingDirectory) != null);
         Parsed parsed;
-        if (kotlinSources.found() && kotlinUnavailable == null) {
+        if (claimed) {
+            parsed = parseFrontEnds(inputConfiguration, frontEnds, requestId, status, initProblems);
+        } else if (kotlinSources.found() && kotlinUnavailable == null) {
             parsed = parseMixed(inputConfiguration, requestId, status, initProblems);
         } else {
             if (kotlinSources.found()) {
@@ -757,6 +765,72 @@ public class WarmAnalysisService implements AnalyzeHandler {
         ParseResult parseResult = partialParse ? summary.parseResultIgnoringErrors() : summary.parseResult();
         return new Parsed(inspector, inspector.runtime(), sourceSet, parseResult.primaryTypes(),
                 parseResult.sourceSetToModuleInfoMap().values(), summary, partialParse, hints, parseOptions);
+    }
+
+    private static SourceFrontEnds frontEnds;
+    private static String frontEndsDirectory;
+
+    /*
+     The front ends of -Dmaddi.frontends (SourceFrontEnds), loaded once per value of the property; what went wrong loading
+     them is logged.
+     */
+    private static synchronized SourceFrontEnds frontEnds() {
+        String directory = System.getProperty(SourceFrontEnds.PROPERTY, "");
+        if (frontEnds == null || !directory.equals(frontEndsDirectory)) {
+            frontEndsDirectory = directory;
+            frontEnds = SourceFrontEnds.fromSystemProperty();
+            frontEnds.loaded().forEach(l -> LOGGER.info("front end {} from {}", l.frontEnd().name(), l.home()));
+            frontEnds.problems().forEach(problem -> LOGGER.warn("{}", problem));
+        }
+        return frontEnds;
+    }
+
+    /**
+     * A project whose sources a front end of another language reads ({@link SourceFrontEnd}): the runtime prepared as
+     * for a Java parse (the JDK preloaded, the hints loaded), then each claimed source set built into it by its front
+     * end in place of the Java parse. A source set no front end claims is not analysed, and said so: one language per
+     * project, for now. No warm re-analysis (no parse options): every request is a cold run.
+     */
+    private static Parsed parseFrontEnds(InputConfiguration inputConfiguration, SourceFrontEnds frontEnds,
+                                         String requestId, StatusSink status, List<String> initProblems)
+            throws IOException {
+        JavaInspector inspector = new JavaInspectorImpl(true, false);
+        inspector.initialize(inputConfiguration).stream().map(String::valueOf).forEach(initProblems::add);
+        HintsLoader hintsLoader = new HintsLoader();
+        hintsLoader.preload(inspector);
+        inspector.onlyPreload();
+
+        Path workingDirectory = inputConfiguration.workingDirectory();
+        List<SourceSet> claimed = inputConfiguration.sourceSets().stream()
+                .filter(set -> frontEnds.claiming(set, workingDirectory) != null).toList();
+        String language = frontEnds.claiming(claimed.getFirst(), workingDirectory).frontEnd().name();
+        boolean partial = false;
+        for (SourceSet set : inputConfiguration.sourceSets()) {
+            if (!claimed.contains(set) && !set.externalLibrary() && !set.partOfJdk()) {
+                initProblems.add("source set " + set.name() + " is NOT analyzed: a project's sources are analysed in"
+                                 + " one language, and this project's are " + language + ".");
+                partial = true;
+            }
+        }
+        emit(status, requestId, "hints", "loading analysis hints", null, null);
+        int hints = hintsLoader.loadHints(inspector.runtime(), claimed.getFirst());
+
+        List<TypeInfo> primaryTypes = new ArrayList<>();
+        for (SourceSet set : claimed) {
+            SourceFrontEnds.Loaded loaded = frontEnds.claiming(set, workingDirectory);
+            String name = loaded.frontEnd().name();
+            emit(status, requestId, "parse", name + ": " + set.name(), null, null);
+            SourceFrontEnd.Context context = new SourceFrontEnd.Context(loaded.home(), workingDirectory,
+                    line -> emit(status, requestId, "parse", name + ": " + line, null, null));
+            SourceFrontEnd.Result result = loaded.frontEnd().build(inspector.runtime(), set, context);
+            primaryTypes.addAll(result.primaryTypes());
+            result.problems().forEach(problem -> initProblems.add(name + ": " + problem));
+            partial |= result.partial();
+            LOGGER.info("front end {}: {} primary type(s) in {}{}", name, result.primaryTypes().size(), set.name(),
+                    result.partial() ? ", PARTIAL" : "");
+        }
+        return new Parsed(inspector, inspector.runtime(), claimed.getFirst(), primaryTypes, List.of(), null, partial,
+                hints, null);
     }
 
     /**
