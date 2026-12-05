@@ -14,7 +14,7 @@ import { DaemonClient, Frame, PROTOCOL_VERSION } from './daemonClient';
 import { DaemonHandle, killDaemon, launchDaemon, launchFilePath } from './daemonLauncher';
 import { toDiagnostics } from './diagnostics';
 import { MaddiInlayHintsProvider } from './hints';
-import { CompileStatus, compileWorkspace, waitForStandardServer } from './javaLanguageServer';
+import { CompileStatus, JAVA_EXTENSION_ID, compileWorkspace, waitForStandardServer } from './javaLanguageServer';
 import { folderSpellings, respellAll } from './paths';
 import { ResultStore } from './results';
 
@@ -171,7 +171,7 @@ async function analyzeCommand(context: vscode.ExtensionContext): Promise<void> {
     const folder = vscode.workspace.workspaceFolders?.[0];
     if (!folder) {
         lastRun = { outcome: 'notStarted', message: 'no folder open' };
-        vscode.window.showWarningMessage('maddi: open a folder containing a Java project first.');
+        vscode.window.showWarningMessage('maddi: open a folder containing a Java or C# project first.');
         return;
     }
     const settings = vscode.workspace.getConfiguration('maddi');
@@ -181,6 +181,21 @@ async function analyzeCommand(context: vscode.ExtensionContext): Promise<void> {
         const choice = await vscode.window.showWarningMessage(
             'maddi needs a JDK 25 or later to run the analysis on.', 'Open settings');
         if (choice) await vscode.commands.executeCommand('workbench.action.openSettings', 'maddi.jdkHome');
+        return;
+    }
+
+    // C# or Java: decided before the run, so that a Java run without the Java extension stops here, with an offer
+    const project = await csharpProject(settings);
+    if (project === undefined && !vscode.extensions.getExtension(JAVA_EXTENSION_ID)) {
+        lastRun = { outcome: 'notStarted', message: `${JAVA_EXTENSION_ID} is not installed` };
+        const choice = await vscode.window.showWarningMessage(
+            'maddi analyzes Java through the Language Support for Java extension (redhat.java), which is not '
+            + 'installed. (For C#, set maddi.frontEnds to a directory with a C# front end.)', 'Install', 'Open settings');
+        if (choice === 'Install') {
+            await vscode.commands.executeCommand('workbench.extensions.installExtension', JAVA_EXTENSION_ID);
+        } else if (choice === 'Open settings') {
+            await vscode.commands.executeCommand('workbench.action.openSettings', 'maddi.frontEnds');
+        }
         return;
     }
 
@@ -198,7 +213,7 @@ async function analyzeCommand(context: vscode.ExtensionContext): Promise<void> {
             { location: vscode.ProgressLocation.Notification, title: 'maddi', cancellable: true },
             (progress, token) => {
                 token.onCancellationRequested(() => stopCommand());
-                return analyze(context, folder, jdkHome, settings, progress);
+                return analyze(context, folder, jdkHome, settings, project, progress);
             });
         lastRun = { outcome: 'finished', message: runSummary.join('; '), resultOutcome: runResultOutcome, steps: runSteps };
     } catch (e) {
@@ -235,12 +250,12 @@ async function analyze(
     folder: vscode.WorkspaceFolder,
     jdkHome: string,
     settings: vscode.WorkspaceConfiguration,
+    project: string | undefined,
     progress: vscode.Progress<{ message?: string }>): Promise<void> {
 
     // per folder: a workspace may hold a library beside an application
     const closedWorld = vscode.workspace.getConfiguration('maddi', folder.uri).get<boolean>('closedWorld') ?? false;
     const warnNearMisses = settings.get<boolean>('warnNearMisses') ?? false;
-    const project = await csharpProject(settings);
     if (project === undefined) {
         progress.report({ message: 'waiting for the Java language server' });
         await waitForStandardServer();

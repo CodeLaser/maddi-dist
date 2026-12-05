@@ -13,8 +13,10 @@ The analysis runs in a separate process, on your machine; nothing leaves it.
 
 ## Requirements
 
-- **Language Support for Java** (`redhat.java`), which VS Code installs with this extension. maddi asks it for the
-  project model and the compiled classes, so the project must build in VS Code.
+- For Java: **Language Support for Java** (`redhat.java`). maddi asks it for the project model and the compiled
+  classes, so the project must build in VS Code. The first Java analysis offers to install it.
+- For C#: a C# front end in `maddi.frontEnds`, and a **.NET 10 SDK or later**. No C# extension is needed (VS Code
+  knows `.cs` files itself); Microsoft's C# extension only adds its own editing support.
 - **A JDK 25 or later**, set in `maddi.jdkHome`. maddi runs on it; it need not be the JDK your project targets, nor
   the one VS Code runs on. The first analysis offers to open the setting.
 

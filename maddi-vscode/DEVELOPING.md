@@ -61,7 +61,8 @@ are different claims. `java.workspace.compile` is awaited as a genuine barrier b
 
 ## Requirements
 
-- `redhat.java` (declared as an extension dependency)
+- `redhat.java` for Java, no longer an extension dependency: a C# workspace (`maddi.frontEnds`) does without it, and a
+  Java run without it offers to install it
 - a **JDK 25+** in `maddi.jdkHome` — maddi runs on this and reads `java.base` from it. It is not the JDK the
   project targets, and not the one VS Code runs on.
 

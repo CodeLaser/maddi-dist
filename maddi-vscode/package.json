@@ -30,9 +30,6 @@
     "nullability",
     "annotations"
   ],
-  "extensionDependencies": [
-    "redhat.java"
-  ],
   "activationEvents": [
     "onLanguage:java",
     "onLanguage:csharp"
