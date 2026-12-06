@@ -113,6 +113,12 @@
 #   for C#: AwaitExpression, PropertyInfo, YieldBreakStatement, YieldReturnStatement and their Impls. Between 12-02 and
 #   this run the ratchet had collapsed (191 lost, every keystone null). The cause was the public static
 #   FieldReferenceImpl.onCreate diagnostic seam (maddi 589b7dc36), now removed; the census hooks into LinkGraph instead.
+# 2026-12-06, the maddi slowTest gate 47621084390 on laser1 (maddi 1bdf2fd27, maddi-mod 78806f75, maddi-dist 3c65810),
+#   then twice on laser1 at maddi-mod e043bddb6, identical sets: 373 -> 376, three new and nothing lost. All three are
+#   types new or reshaped since: SourceWithUriImpl (maddi 081fd5197, Source.uri() for C# partial types),
+#   AnnotationExpressionImpl.Positional (maddi 38d115b9a, C# attributes as written) and Value.Culprit.Step (maddi
+#   9439fa6df, a stable kind and the elements a reason names). The three wobble types survived in both runs and stay
+#   in the wobble.
 io.codelaser.maddi.cst.api.analysis.Codec.PropertyValue
 io.codelaser.maddi.cst.api.analysis.Codec.TypeAndSorted
 io.codelaser.maddi.cst.api.analysis.Message
@@ -120,6 +126,7 @@ io.codelaser.maddi.cst.api.analysis.Property
 io.codelaser.maddi.cst.api.analysis.PropertyValueMap.PropertyValue
 io.codelaser.maddi.cst.api.analysis.Value.AssignedToField
 io.codelaser.maddi.cst.api.analysis.Value.Culprit
+io.codelaser.maddi.cst.api.analysis.Value.Culprit.Step
 io.codelaser.maddi.cst.api.analysis.Value.Eventual
 io.codelaser.maddi.cst.api.analysis.Value.EventuallyImmutable
 io.codelaser.maddi.cst.api.analysis.Value.FieldBooleanMap
@@ -326,9 +333,11 @@ io.codelaser.maddi.cst.impl.element.RecordPatternImpl
 io.codelaser.maddi.cst.impl.element.RecordPatternImpl.$1
 io.codelaser.maddi.cst.impl.element.SingleLineCommentImpl
 io.codelaser.maddi.cst.impl.element.SourceImpl
+io.codelaser.maddi.cst.impl.element.SourceWithUriImpl
 io.codelaser.maddi.cst.impl.expression.AndImpl
 io.codelaser.maddi.cst.impl.expression.AnnotationExpressionImpl
 io.codelaser.maddi.cst.impl.expression.AnnotationExpressionImpl.KVI
+io.codelaser.maddi.cst.impl.expression.AnnotationExpressionImpl.Positional
 io.codelaser.maddi.cst.impl.expression.ArrayInitializerImpl
 io.codelaser.maddi.cst.impl.expression.ArrayLengthImpl
 io.codelaser.maddi.cst.impl.expression.AssignmentImpl
