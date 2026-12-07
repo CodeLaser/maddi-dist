@@ -119,6 +119,13 @@
 #   AnnotationExpressionImpl.Positional (maddi 38d115b9a, C# attributes as written) and Value.Culprit.Step (maddi
 #   9439fa6df, a stable kind and the elements a reason names). The three wobble types survived in both runs and stay
 #   in the wobble.
+# 2026-12-07, the maddi slowTest gate 47852269626 on laser1 (maddi d23a529b5, maddi-mod 08ffd1348, maddi-dist 4ff361c)
+#   lost NamedType: maddi d98ee054a (C#'s unsafe code, #239) wrapped ParameterizedTypeImpl's copies in a keepPointers
+#   helper the factory-method freshness does not see, TypeParameter's withOwnerVariableTypeBounds lost its excuse and
+#   its "inspection" label, and NamedType the label TypeInfo and TypeParameter share. Fixed in maddi 2402ffef7; then
+#   twice on the Mac at maddi 2402ffef7, maddi-mod 08ffd1348, identical sets: 376 -> 380, four new and nothing lost,
+#   the CST types of d98ee054a (AddressOf, AddressOfImpl, FixedStatement, FixedStatementImpl). The three wobble types
+#   survived in both runs and stay in the wobble.
 io.codelaser.maddi.cst.api.analysis.Codec.PropertyValue
 io.codelaser.maddi.cst.api.analysis.Codec.TypeAndSorted
 io.codelaser.maddi.cst.api.analysis.Message
@@ -159,6 +166,7 @@ io.codelaser.maddi.cst.api.element.MultiLineComment
 io.codelaser.maddi.cst.api.element.RecordPattern
 io.codelaser.maddi.cst.api.element.SingleLineComment
 io.codelaser.maddi.cst.api.element.Source
+io.codelaser.maddi.cst.api.expression.AddressOf
 io.codelaser.maddi.cst.api.expression.And
 io.codelaser.maddi.cst.api.expression.AnnotationExpression
 io.codelaser.maddi.cst.api.expression.AnnotationExpression.KV
@@ -262,6 +270,7 @@ io.codelaser.maddi.cst.api.statement.DoStatement
 io.codelaser.maddi.cst.api.statement.EmptyStatement
 io.codelaser.maddi.cst.api.statement.ExplicitConstructorInvocation
 io.codelaser.maddi.cst.api.statement.ExpressionAsStatement
+io.codelaser.maddi.cst.api.statement.FixedStatement
 io.codelaser.maddi.cst.api.statement.ForEachStatement
 io.codelaser.maddi.cst.api.statement.ForStatement
 io.codelaser.maddi.cst.api.statement.IfElseStatement
@@ -334,6 +343,7 @@ io.codelaser.maddi.cst.impl.element.RecordPatternImpl.$1
 io.codelaser.maddi.cst.impl.element.SingleLineCommentImpl
 io.codelaser.maddi.cst.impl.element.SourceImpl
 io.codelaser.maddi.cst.impl.element.SourceWithUriImpl
+io.codelaser.maddi.cst.impl.expression.AddressOfImpl
 io.codelaser.maddi.cst.impl.expression.AndImpl
 io.codelaser.maddi.cst.impl.expression.AnnotationExpressionImpl
 io.codelaser.maddi.cst.impl.expression.AnnotationExpressionImpl.KVI
@@ -458,6 +468,7 @@ io.codelaser.maddi.cst.impl.statement.DoStatementImpl
 io.codelaser.maddi.cst.impl.statement.EmptyStatementImpl
 io.codelaser.maddi.cst.impl.statement.ExplicitConstructorInvocationImpl
 io.codelaser.maddi.cst.impl.statement.ExpressionAsStatementImpl
+io.codelaser.maddi.cst.impl.statement.FixedStatementImpl
 io.codelaser.maddi.cst.impl.statement.ForEachStatementImpl
 io.codelaser.maddi.cst.impl.statement.ForStatementImpl
 io.codelaser.maddi.cst.impl.statement.IfElseStatementImpl
