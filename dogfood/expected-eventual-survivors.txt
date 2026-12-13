@@ -126,6 +126,16 @@
 #   twice on the Mac at maddi 2402ffef7, maddi-mod 08ffd1348, identical sets: 376 -> 380, four new and nothing lost,
 #   the CST types of d98ee054a (AddressOf, AddressOfImpl, FixedStatement, FixedStatementImpl). The three wobble types
 #   survived in both runs and stay in the wobble.
+# 2026-12-13, the maddi slowTest gate 49081241344 on laser1 (maddi a9738885a, maddi-mod dc8412b9c, maddi-dist e927200),
+#   then twice on the Mac at the same maddi-mod, identical sets: 380 -> 379, one new and two lost, no keystone below hc.
+#   Bisected along maddi-mod's first parents from 08ffd1348 (maddi at the gate's commit had passed with 08ffd1348):
+#   LambdaImpl.$1 and MethodCallImpl.$5 leave with maddi-mod 34a460125 (a decorator follows the abstract method it
+#   implements; NOUNIONCAUSES=1 at dc8412b9c brings both back and changes nothing else). Not a regression: their
+#   apply methods were modifying before the "source" mark only through the union's self-confirming first value, which
+#   that commit removes. EC_TYPE_DEBUG: before, markLabels=[source], excusedM=1, @FinalFields after the mark; now no
+#   mark labels, and the same @FinalFields unconditionally. LocalTypeDeclarationImpl.$0 is new with the merge
+#   acb1c2bab (ws/maddi-null: #228, #234, #238); not bisected inside it. The three wobble types survived in all runs
+#   and stay in the wobble.
 io.codelaser.maddi.cst.api.analysis.Codec.PropertyValue
 io.codelaser.maddi.cst.api.analysis.Codec.TypeAndSorted
 io.codelaser.maddi.cst.api.analysis.Message
@@ -375,10 +385,8 @@ io.codelaser.maddi.cst.impl.expression.InlineConditionalImpl
 io.codelaser.maddi.cst.impl.expression.InstanceOfImpl
 io.codelaser.maddi.cst.impl.expression.IntConstantImpl
 io.codelaser.maddi.cst.impl.expression.LambdaImpl
-io.codelaser.maddi.cst.impl.expression.LambdaImpl.$1
 io.codelaser.maddi.cst.impl.expression.LongConstantImpl
 io.codelaser.maddi.cst.impl.expression.MethodCallImpl
-io.codelaser.maddi.cst.impl.expression.MethodCallImpl.$5
 io.codelaser.maddi.cst.impl.expression.MethodReferenceImpl
 io.codelaser.maddi.cst.impl.expression.NegationImpl
 io.codelaser.maddi.cst.impl.expression.NullConstantImpl
@@ -474,6 +482,7 @@ io.codelaser.maddi.cst.impl.statement.ForStatementImpl
 io.codelaser.maddi.cst.impl.statement.IfElseStatementImpl
 io.codelaser.maddi.cst.impl.statement.ImportStatementImpl
 io.codelaser.maddi.cst.impl.statement.LocalTypeDeclarationImpl
+io.codelaser.maddi.cst.impl.statement.LocalTypeDeclarationImpl.$0
 io.codelaser.maddi.cst.impl.statement.LocalVariableCreationImpl
 io.codelaser.maddi.cst.impl.statement.ReturnStatementImpl
 io.codelaser.maddi.cst.impl.statement.StatementImpl
