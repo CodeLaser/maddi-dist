@@ -58,9 +58,13 @@ public class TestViewAndHcPolarity {
                 // an immutable result: a view, but saying so adds nothing
                 public String joined() { return String.join(",", list); }
                 public void addString(String s) { list.add(s); }
-                // no instance fields: all final, vacuously
+                // no instance fields: all final, vacuously; put modifies (ListSink), so not immutable
                 interface Sink {
                     void put(String s);
+                }
+                static class ListSink implements Sink {
+                    private final List<String> out = new ArrayList<>();
+                    public void put(String s) { out.add(s); }
                 }
             }
             """;
@@ -101,7 +105,9 @@ public class TestViewAndHcPolarity {
         assertTrue(starting(type, "@Mutable").isEmpty(), type.toString());
         // Item has a non-final field: plain @Mutable
         assertEquals(1, starting(typeAnnotations(r, "x.X.Item"), "@Mutable").size());
-        // an interface has no fields: its @FinalFields is the baseline, hidden by default as a class's @Mutable is
+        // an interface has no fields: its @FinalFields is the baseline, hidden by default as a class's @Mutable is.
+        // (Without ListSink, Sink.put has no implementation: closed world, non-modifying, and Sink is
+        // @ImmutableContainer(hc=true) since maddi-mod 3108e713b decides such a method's independence in production.)
         DaemonProtocol.Annotation sink = one(typeAnnotations(r, "x.X.Sink"), "@FinalFields");
         assertTrue(sink.contextDefault(), sink.toString());
 
