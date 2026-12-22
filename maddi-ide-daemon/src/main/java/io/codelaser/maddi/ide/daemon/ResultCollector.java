@@ -20,6 +20,7 @@ package io.codelaser.maddi.ide.daemon;
 import java.net.URI;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -267,13 +268,17 @@ public class ResultCollector {
      The culprit properties, and the annotation each explains. The analysis writes them only when the run asks for
      culprits, as the daemon's does (WarmAnalysisService); more will join as other analyses record theirs. A type's
      IMMUTABLE_CULPRIT is not here: it explains whichever immutability level the type shows; nor is CONTAINER_CULPRIT,
-     which explains a verdict NOT shown (see whys).
+     which explains a verdict NOT shown (see whys). In the order the whys are shown: Map.of has another one in every run.
      */
-    private static final Map<Property, String> CULPRITS = Map.of(
-            PropertyImpl.STATIC_SIDE_EFFECTS_CULPRIT_METHOD, "StaticSideEffects",
-            PropertyImpl.MODIFIED_CULPRIT, "Modified",
-            PropertyImpl.DEPENDENT_CULPRIT, "Dependent",
-            PropertyImpl.NULLABLE_CULPRIT, "Nullable");
+    private static final Map<Property, String> CULPRITS = new LinkedHashMap<>();
+
+    static {
+        CULPRITS.put(PropertyImpl.MODIFIED_CULPRIT, "Modified");
+        CULPRITS.put(PropertyImpl.DEPENDENT_CULPRIT, "Dependent");
+        CULPRITS.put(PropertyImpl.NULLABLE_CULPRIT, "Nullable");
+        CULPRITS.put(PropertyImpl.STATIC_SIDE_EFFECTS_CULPRIT_METHOD, "StaticSideEffects");
+        CULPRITS.put(PropertyImpl.EXTERNAL_EFFECTS_CULPRIT_METHOD, "ExternalEffects");
+    }
 
     /*
      Only beside its annotation, as shown: a culprit can outlive its verdict (a later MODREACH round leaves an element

@@ -112,8 +112,9 @@ maddi shows its results on three surfaces:
   VS Code, hover over a hint. The tooltip or hover has the
   full set, each parameter's included, and the reasons: under each annotation that has one, the chain of
   statements behind it, from the element to the statement that decides it (`⇐ line 9: calls store(..)`). A method,
-  field or parameter that is `@Modified`, `@Dependent` or `@Nullable`, and a method with `@StaticSideEffects`, says
-  why. A type below `@Immutable` says which rule it fails, at the member that fails it. A type that is not
+  field or parameter that is `@Modified`, `@Dependent` or `@Nullable`, and a method with `@StaticSideEffects` or
+  `@ExternalEffects`, says why. Of several kinds of external effect, only the first one the method runs into is
+  explained. A type below `@Immutable` says which rule it fails, at the member that fails it. A type that is not
   `@Container`, but is at most 2 parameters away from it, says so under `not @Container:`, one line per parameter
   that is modified. A verdict that holds only after a mark (see `after=` below) has an icon of its own (Eclipse: a
   ring instead of a dot). In VS Code each step of the chain is a link to its statement.

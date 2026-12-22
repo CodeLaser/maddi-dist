@@ -72,6 +72,81 @@ public class WhyTest {
                 big.properties()::toString);
     }
 
+    private static final String CLEANER = """
+            package x;
+            import java.io.File;
+            public class Cleaner {
+                void clean(File dir) {
+                    int n = 1;
+                    remove(dir);
+                }
+                private void remove(File f) {
+                    f.delete();
+                }
+            }
+            """;
+
+    @DisplayName("@ExternalEffects comes with its why: the call, then the contracted library method")
+    @Test
+    public void externalEffectsWhy(@TempDir Path projectDir) throws Exception {
+        DaemonProtocol.Result result = DaemonAnalysisFixture.analyze(projectDir, "x/Cleaner.java", CLEANER, false, null);
+
+        DaemonProtocol.ElementAnnotation clean = method(result, "x.Cleaner.clean(");
+        assertTrue(clean.displayAnnotations().contains("@ExternalEffects(\"fileSystem\")"),
+                clean.displayAnnotations()::toString);
+        DaemonProtocol.Why why = clean.whys().stream().filter(w -> "ExternalEffects".equals(w.annotation()))
+                .findFirst().orElseThrow();
+        assertEquals(2, why.steps().size(), why::toString);
+        assertEquals(6, why.steps().get(0).line());
+        assertEquals("calls remove(..)", why.steps().get(0).text());
+        assertEquals(9, why.steps().get(1).line());
+        assertEquals("calls f.delete(..), contracted @ExternalEffects(\"fileSystem\")", why.steps().get(1).text());
+    }
+
+    private static final String STORE = """
+            package x;
+            import java.io.File;
+            public class Client {
+                void run(Store store, File f) {
+                    store.drop(f);
+                    System.exit(1);
+                }
+            }
+            interface Store {
+                void drop(File f);
+            }
+            class FileStore implements Store {
+                public void drop(File f) {
+                    Counter.count++;
+                    f.delete();
+                }
+            }
+            class Counter {
+                static int count;
+            }
+            """;
+
+    @DisplayName("@ExternalEffects through an interface; of two kinds, the first is explained")
+    @Test
+    public void externalEffectsWhyThroughInterface(@TempDir Path projectDir) throws Exception {
+        DaemonProtocol.Result result = DaemonAnalysisFixture.analyze(projectDir, "x/Client.java", STORE, false, null);
+
+        DaemonProtocol.ElementAnnotation run = method(result, "x.Client.run(");
+        assertTrue(run.displayAnnotations().contains("@ExternalEffects({\"fileSystem\",\"process\"})"),
+                run.displayAnnotations()::toString);
+        DaemonProtocol.Why why = run.whys().stream().filter(w -> "ExternalEffects".equals(w.annotation()))
+                .findFirst().orElseThrow();
+        assertEquals(List.of("calls store.drop(..)", "implemented by FileStore.drop(..)",
+                        "calls f.delete(..), contracted @ExternalEffects(\"fileSystem\")"),
+                why.steps().stream().map(DaemonProtocol.WhyStep::text).toList());
+        assertEquals(List.of(5, 13, 15), why.steps().stream().map(DaemonProtocol.WhyStep::line).toList());
+
+        // several whys on one element: always in the same order
+        List<String> whys = method(result, "x.FileStore.drop(").whys().stream()
+                .map(DaemonProtocol.Why::annotation).toList();
+        assertEquals(List.of("StaticSideEffects", "ExternalEffects"), whys);
+    }
+
     private static final String BAG = """
             package x;
             import java.util.ArrayList;

@@ -254,7 +254,7 @@ public final class DaemonProtocol {
     /** Computed analysis for one declaration. kind ∈ TYPE|METHOD|FIELD|PARAMETER. */
     /**
      * Why an annotation holds: its culprit, the first statement responsible, followed into the callees. Only where
-     * the analysis records one (so far {@code @StaticSideEffects}).
+     * the analysis records one.
      *
      * @param annotation the annotation's simple name, e.g. {@code StaticSideEffects}
      * @param steps      the element's own statement first

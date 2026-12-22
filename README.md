@@ -177,10 +177,11 @@ time. It is not much faster yet: the re-analysed part is every type that depends
 
 `explain` says why a verdict holds, as a chain of statements (`whys`), the element's own first, then into what it
 calls: why a method, field or parameter is `@Modified`, why something is `@Dependent` or `@Nullable`, why a method has
-`@StaticSideEffects`. For a type, why it stops where it does on the way to `@Immutable` (`@Mutable`, `@FinalFields`,
-`@Immutable(hc=true)`): the first rule it fails, at the member that fails it. And why a type is *not* `@Container`
-(marked `"holds": false`): one step per parameter that is modified, at the statement that modifies it. The IDEs show
-that last one only for a type at most 2 parameters away from `@Container`; the server gives it for every type.
+`@StaticSideEffects` or `@ExternalEffects`. For a type, why it stops where it does on the way to `@Immutable`
+(`@Mutable`, `@FinalFields`, `@Immutable(hc=true)`): the first rule it fails, at the member that fails it. And why a
+type is *not* `@Container` (marked `"holds": false`): one step per parameter that is modified, at the statement that
+modifies it. The IDEs show that last one only for a type at most 2 parameters away from `@Container`; the server gives
+it for every type.
 
 The server runs until the agent closes its standard input, and its daemon exits with it. After an `installDist`,
 reconnect the agent to the server (`/mcp` in Claude Code) to run the new build. Options, each also an environment
