@@ -137,7 +137,9 @@ maddi shows its results on three surfaces:
 | `@UnmodifiableView` | method | the result is a read-only view of mutable state |
 | `@Identity`, `@Fluent` | method | returns its first argument / returns `this` |
 | `@StaticSideEffects` | method | changes static state |
+| `@ExternalEffects("fileSystem")` | method, constructor | has an effect outside the objects of the program, directly or through what it calls: on files, on processes and threads (`process`), on the `network`, or by loading a class (`classInit`). `File.delete()` is `@NotModified`, yet a call of it cannot be left out |
 | `@Nullable` / `@NotNull` | field, parameter, method | may be / is never `null` |
+| `@Nullable(onlyIfNull=0)` | method | returns `null` only when that argument is `null`; arguments are counted from 0 |
 | `@Fresh` | method | every object it returns was created during the call and is held nowhere else |
 | `@Borrowed` | parameter | nothing that outlives the call keeps the argument |
 | `@Owned`, `@Owned(elements=true)` | field | the object (or each element) is reachable only through this field's holder |

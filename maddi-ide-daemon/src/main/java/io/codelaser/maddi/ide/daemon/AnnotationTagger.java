@@ -22,6 +22,7 @@ import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.stream.Collectors;
 
 import io.codelaser.maddi.analysis.api.AnalysisEngine;
 import io.codelaser.maddi.cst.api.analysis.Property;
@@ -68,11 +69,12 @@ public class AnnotationTagger {
             "UnmodifiableView", "FinalFields",
             // ownership (road-to-immutability §055): who holds an object, guarantees as much as the others are
             "Fresh", "Borrowed", "Owned");
-    // the four baseline "absence of a safety guarantee" concepts, plus @StaticSideEffects: not a missing
-    // guarantee but a genuine outward effect (this method reaches into global/static state) the designer should
-    // always see, so it is rendered with the same attention polarity rather than carried as neutral
+    // the four baseline "absence of a safety guarantee" concepts, plus @StaticSideEffects and @ExternalEffects: not
+    // a missing guarantee but a genuine outward effect (this method reaches into global/static state, or outside the
+    // heap: files, processes, the network) the designer should always see, so they are rendered with the same
+    // attention polarity rather than carried as neutral. File.delete() is @NotModified, which alone reads as harmless
     private static final Set<String> NEGATIVE_NAMES = Set.of("Modified", "Mutable", "Dependent", "Nullable",
-            "StaticSideEffects");
+            "StaticSideEffects", "ExternalEffects");
     // annotations that exist ONLY in an eventual form (the transition protocol, and the after-mark FINAL_FIELDS
     // level which the decorator never emits unconditionally)
     private static final Set<String> ALWAYS_EVENTUAL_NAMES = Set.of("Mark", "Only", "TestMark", "FinalFields");
@@ -322,11 +324,24 @@ public class AnnotationTagger {
         Value.Nullability v = a.getOrNull(property, ValueImpl.NullabilityImpl.class);
         if (v == null) return;
         switch (v.state()) {
-            case NULLABLE -> out.add(neg("@Nullable", false));
+            case NULLABLE -> out.add(neg("@Nullable" + onlyIfNull(a), false));
             case NONNULL -> out.add(new DaemonProtocol.Annotation("@NotNull", POSITIVE, true));
             default -> {
             }
         }
+    }
+
+    /*
+     "(onlyIfNull=0)", "(onlyIfNull={0,1})": a method's result is null only when one of these arguments is, by position
+     and as the annotation is written; empty when it may be null whatever the arguments. Only methods have the property.
+     */
+    private static String onlyIfNull(PropertyValueMap a) {
+        Set<String> positions = a.getOrDefault(PropertyImpl.NULLABLE_ONLY_IF_NULL,
+                ValueImpl.SetOfStringsImpl.EMPTY_SET).set();
+        if (positions.isEmpty()) return "";
+        String list = positions.stream().map(Integer::valueOf).sorted().map(String::valueOf)
+                .collect(Collectors.joining(","));
+        return "(onlyIfNull=" + (positions.size() == 1 ? list : "{" + list + "}") + ")";
     }
 
     /*

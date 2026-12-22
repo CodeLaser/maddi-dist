@@ -6,6 +6,10 @@ section in plain bullets: `- ` items, with `**bold**` and `` `code` `` as the on
 
 ## 0.9.8
 
+- **External effects**: a method that touches files, processes, threads or the network, or loads a class, shows
+  `@ExternalEffects` with the kinds, its callers too. Before, `File.delete()` showed only `@NotModified`.
+- **`@Nullable(onlyIfNull=0)`**: a method that returns `null` only when an argument is `null` says which argument.
+
 ## 0.9.7
 
 - **Incremental re-analysis (experimental)**, a new setting in IntelliJ, Eclipse and VS Code, off by default. After an
