@@ -303,7 +303,8 @@ public final class McpTools {
             Path root = Path.of(workingDirectoryArg).toAbsolutePath().normalize();
             String buildJdkArg = a.string("buildJdk");
             Path buildJdk = buildJdkArg == null ? null : Path.of(buildJdkArg).toAbsolutePath().normalize();
-            if (buildJdk != null && !Files.isExecutable(buildJdk.resolve("bin/java"))) {
+            if (buildJdk != null && !Files.isExecutable(buildJdk.resolve("bin/java"))
+                && !Files.isExecutable(buildJdk.resolve("bin/java.exe"))) {
                 throw new IllegalArgumentException("buildJdk " + buildJdk + " holds no bin/java");
             }
             CaptureSpec spec = switch (build) {
