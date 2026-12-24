@@ -136,11 +136,21 @@
 #   mark labels, and the same @FinalFields unconditionally. LocalTypeDeclarationImpl.$0 is new with the merge
 #   acb1c2bab (ws/maddi-null: #228, #234, #238); not bisected inside it. The three wobble types survived in all runs
 #   and stay in the wobble.
-io.codelaser.maddi.cst.api.analysis.Codec.PropertyValue
+# 2026-12-24, on the Mac at maddi 92af7da4f, maddi-mod 7c1b6f090, by ws/maddi-null and then by ws/maddi-core, identical
+#   sets: 379 -> 350, 36 lost and 7 new, no keystone below hc. The cause is maddi-mod#168 (an abstract method no
+#   analysed class implements counts as modifying), the @NotModified contracts maddi got for it, and the after-mark
+#   rules of maddi-mod b9b5896fa and c306c6bc0. The reasons for the 36 are ws/maddi-null's:
+#   31 are @Immutable outright now, so an eventual verdict would buy nothing (OutputElement and its elements, Property,
+#   the modifiers, TypeNature, ...). LocalTypeDeclarationImpl.$0: its apply is non-modifying now, no mark label is left.
+#   Eval.$0, Eval.$1, TypeInfo.$8 stay @FinalFields: their labels name fields of other objects, not their own
+#   (maddi-mod#184). ParameterizedTypeImpl.$13 is $16, the lambda '() -> rewireUncached(..)' in rewire(), renumbered
+#   after three new lambdas in front of it.
+#   Of the other 6 new ones, 4 are types written since the last pin: AnalysisAccessRecorder.Viewed (maddi a79ad307d),
+#   GreaterThanZeroImpl.Operand (c1f2eba67), OperandOrder (84515d41c), ResultType (8a286f393). EvalSum.$0 (a lambda;
+#   the file was reworked for maddi#273) and Factory are not traced. The three wobble types survived in both runs and
+#   stay in the wobble.
 io.codelaser.maddi.cst.api.analysis.Codec.TypeAndSorted
 io.codelaser.maddi.cst.api.analysis.Message
-io.codelaser.maddi.cst.api.analysis.Property
-io.codelaser.maddi.cst.api.analysis.PropertyValueMap.PropertyValue
 io.codelaser.maddi.cst.api.analysis.Value.AssignedToField
 io.codelaser.maddi.cst.api.analysis.Value.Culprit
 io.codelaser.maddi.cst.api.analysis.Value.Culprit.Step
@@ -232,7 +242,6 @@ io.codelaser.maddi.cst.api.info.CompilationUnitPrinter.ImportData
 io.codelaser.maddi.cst.api.info.ComputeMethodOverrides
 io.codelaser.maddi.cst.api.info.FieldInfo
 io.codelaser.maddi.cst.api.info.FieldInfo.Builder
-io.codelaser.maddi.cst.api.info.FieldModifier
 io.codelaser.maddi.cst.api.info.FieldPrinter
 io.codelaser.maddi.cst.api.info.ImportComputer.Result
 io.codelaser.maddi.cst.api.info.Info
@@ -241,34 +250,17 @@ io.codelaser.maddi.cst.api.info.InfoMapView
 io.codelaser.maddi.cst.api.info.InheritedImplementations.Seen
 io.codelaser.maddi.cst.api.info.MethodInfo
 io.codelaser.maddi.cst.api.info.MethodInfo.Builder
-io.codelaser.maddi.cst.api.info.MethodModifier
 io.codelaser.maddi.cst.api.info.MethodPrinter
-io.codelaser.maddi.cst.api.info.Modifier
 io.codelaser.maddi.cst.api.info.ParameterInfo
 io.codelaser.maddi.cst.api.info.ParameterInfo.Builder
 io.codelaser.maddi.cst.api.info.PropertyInfo
 io.codelaser.maddi.cst.api.info.TypeInfo
-io.codelaser.maddi.cst.api.info.TypeInfo.$8
 io.codelaser.maddi.cst.api.info.TypeInfo.Builder
-io.codelaser.maddi.cst.api.info.TypeModifier
 io.codelaser.maddi.cst.api.info.TypeParameter
 io.codelaser.maddi.cst.api.info.TypePrinter
-io.codelaser.maddi.cst.api.output.OutputElement
 io.codelaser.maddi.cst.api.output.Qualification
-io.codelaser.maddi.cst.api.output.element.BlankLine
-io.codelaser.maddi.cst.api.output.element.Guide
-io.codelaser.maddi.cst.api.output.element.Keyword
-io.codelaser.maddi.cst.api.output.element.QualifiedName
-io.codelaser.maddi.cst.api.output.element.Qualifier
-io.codelaser.maddi.cst.api.output.element.Space
-io.codelaser.maddi.cst.api.output.element.Symbol
-io.codelaser.maddi.cst.api.output.element.Text
-io.codelaser.maddi.cst.api.output.element.TextBlockFormatting
-io.codelaser.maddi.cst.api.output.element.ThisName
-io.codelaser.maddi.cst.api.output.element.TypeName
 io.codelaser.maddi.cst.api.runtime.Eval
-io.codelaser.maddi.cst.api.runtime.Eval.$0
-io.codelaser.maddi.cst.api.runtime.Eval.$1
+io.codelaser.maddi.cst.api.runtime.Factory
 io.codelaser.maddi.cst.api.runtime.Runtime
 io.codelaser.maddi.cst.api.runtime.Types
 io.codelaser.maddi.cst.api.statement.AssertStatement
@@ -304,15 +296,13 @@ io.codelaser.maddi.cst.api.statement.YieldStatement
 io.codelaser.maddi.cst.api.translate.TranslationMap
 io.codelaser.maddi.cst.api.type.NamedType
 io.codelaser.maddi.cst.api.type.ParameterizedType
-io.codelaser.maddi.cst.api.type.TypeNature
 io.codelaser.maddi.cst.api.variable.DependentVariable
 io.codelaser.maddi.cst.api.variable.FieldReference
 io.codelaser.maddi.cst.api.variable.LocalVariable
 io.codelaser.maddi.cst.api.variable.This
 io.codelaser.maddi.cst.api.variable.Variable
-io.codelaser.maddi.cst.impl.analysis.AnalysisAccessRecorder.Slot
+io.codelaser.maddi.cst.impl.analysis.AnalysisAccessRecorder.Viewed
 io.codelaser.maddi.cst.impl.analysis.MessageImpl
-io.codelaser.maddi.cst.impl.analysis.PropertyImpl
 io.codelaser.maddi.cst.impl.analysis.ValueImpl.AssignedToFieldImpl
 io.codelaser.maddi.cst.impl.analysis.ValueImpl.CulpritImpl
 io.codelaser.maddi.cst.impl.analysis.ValueImpl.EventualImpl
@@ -380,6 +370,7 @@ io.codelaser.maddi.cst.impl.expression.EqualsImpl
 io.codelaser.maddi.cst.impl.expression.ExpressionImpl
 io.codelaser.maddi.cst.impl.expression.FloatConstantImpl
 io.codelaser.maddi.cst.impl.expression.GreaterThanZeroImpl
+io.codelaser.maddi.cst.impl.expression.GreaterThanZeroImpl.Operand
 io.codelaser.maddi.cst.impl.expression.GreaterThanZeroImpl.XBImpl
 io.codelaser.maddi.cst.impl.expression.InlineConditionalImpl
 io.codelaser.maddi.cst.impl.expression.InstanceOfImpl
@@ -419,19 +410,21 @@ io.codelaser.maddi.cst.impl.expression.eval.EvalOr.R
 io.codelaser.maddi.cst.impl.expression.eval.EvalProduct
 io.codelaser.maddi.cst.impl.expression.eval.EvalRemainder
 io.codelaser.maddi.cst.impl.expression.eval.EvalSum
+io.codelaser.maddi.cst.impl.expression.eval.EvalSum.$0
 io.codelaser.maddi.cst.impl.expression.eval.EvalSum.Factor
 io.codelaser.maddi.cst.impl.expression.eval.EvalUnaryOperator
+io.codelaser.maddi.cst.impl.expression.eval.ResultType
 io.codelaser.maddi.cst.impl.expression.util.AndOrSorter.Key
 io.codelaser.maddi.cst.impl.expression.util.ExpressionComparator.Unwrapped
 io.codelaser.maddi.cst.impl.expression.util.ExtractComponentsOfTooComplex
 io.codelaser.maddi.cst.impl.expression.util.LhsRhs
+io.codelaser.maddi.cst.impl.expression.util.OperandOrder
 io.codelaser.maddi.cst.impl.info.CompilationUnitPrinterImpl
 io.codelaser.maddi.cst.impl.info.CompilationUnitPrinterImpl.ImportDataImpl
 io.codelaser.maddi.cst.impl.info.ComputeMethodOverridesImpl
 io.codelaser.maddi.cst.impl.info.FieldInfoImpl
 io.codelaser.maddi.cst.impl.info.FieldInspection
 io.codelaser.maddi.cst.impl.info.FieldInspectionImpl
-io.codelaser.maddi.cst.impl.info.FieldModifierEnum
 io.codelaser.maddi.cst.impl.info.FieldPrinterImpl
 io.codelaser.maddi.cst.impl.info.ImportComputerImpl.PerPackage
 io.codelaser.maddi.cst.impl.info.InfoImpl
@@ -441,7 +434,6 @@ io.codelaser.maddi.cst.impl.info.MethodInfoImpl
 io.codelaser.maddi.cst.impl.info.MethodInspection
 io.codelaser.maddi.cst.impl.info.MethodInspectionImpl
 io.codelaser.maddi.cst.impl.info.MethodInspectionImpl.MissingDataImpl
-io.codelaser.maddi.cst.impl.info.MethodModifierEnum
 io.codelaser.maddi.cst.impl.info.MethodPrinterImpl
 io.codelaser.maddi.cst.impl.info.ParameterInfoImpl
 io.codelaser.maddi.cst.impl.info.ParameterInspection
@@ -450,19 +442,12 @@ io.codelaser.maddi.cst.impl.info.PropertyInfoImpl
 io.codelaser.maddi.cst.impl.info.TypeInfoImpl
 io.codelaser.maddi.cst.impl.info.TypeInspection
 io.codelaser.maddi.cst.impl.info.TypeInspectionImpl
-io.codelaser.maddi.cst.impl.info.TypeModifierEnum
-io.codelaser.maddi.cst.impl.info.TypeNatureEnum
 io.codelaser.maddi.cst.impl.info.TypeParameterInspection
 io.codelaser.maddi.cst.impl.info.TypeParameterInspectionImpl
 io.codelaser.maddi.cst.impl.info.TypePrinterImpl
 io.codelaser.maddi.cst.impl.info.TypePrinterImpl.Member
-io.codelaser.maddi.cst.impl.output.KeywordImpl
 io.codelaser.maddi.cst.impl.output.QualificationImpl
-io.codelaser.maddi.cst.impl.output.QualifiedNameImpl
-io.codelaser.maddi.cst.impl.output.SymbolEnum
 io.codelaser.maddi.cst.impl.output.TextBlockFormattingImpl
-io.codelaser.maddi.cst.impl.output.TextImpl
-io.codelaser.maddi.cst.impl.output.ThisNameImpl
 io.codelaser.maddi.cst.impl.runtime.EvalImpl
 io.codelaser.maddi.cst.impl.runtime.FactoryImpl
 io.codelaser.maddi.cst.impl.runtime.PredefinedImpl
@@ -482,7 +467,6 @@ io.codelaser.maddi.cst.impl.statement.ForStatementImpl
 io.codelaser.maddi.cst.impl.statement.IfElseStatementImpl
 io.codelaser.maddi.cst.impl.statement.ImportStatementImpl
 io.codelaser.maddi.cst.impl.statement.LocalTypeDeclarationImpl
-io.codelaser.maddi.cst.impl.statement.LocalTypeDeclarationImpl.$0
 io.codelaser.maddi.cst.impl.statement.LocalVariableCreationImpl
 io.codelaser.maddi.cst.impl.statement.ReturnStatementImpl
 io.codelaser.maddi.cst.impl.statement.StatementImpl
@@ -505,7 +489,7 @@ io.codelaser.maddi.cst.impl.type.IsAssignableFrom2
 io.codelaser.maddi.cst.impl.type.IsAssignableFrom2.Pair
 io.codelaser.maddi.cst.impl.type.ParameterizedTypeImpl
 io.codelaser.maddi.cst.impl.type.ParameterizedTypeImpl.$0
-io.codelaser.maddi.cst.impl.type.ParameterizedTypeImpl.$13
+io.codelaser.maddi.cst.impl.type.ParameterizedTypeImpl.$16
 io.codelaser.maddi.cst.impl.type.ParameterizedTypePrinter.TypeAndParameters
 io.codelaser.maddi.cst.impl.type.TypeParameterImpl
 io.codelaser.maddi.cst.impl.type.TypeParameterImpl.$0
