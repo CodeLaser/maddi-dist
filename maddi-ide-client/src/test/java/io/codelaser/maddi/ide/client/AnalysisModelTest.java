@@ -75,6 +75,16 @@ public class AnalysisModelTest {
         return new AnalysisModel.PartialResult("req", iteration, iteration == 1, false, List.of(elements));
     }
 
+    /* two Eclipse projects, each with a class Main: a pass over one says nothing of the other's (maddi-dist#2) */
+    @Test
+    public void sameNameInAnotherFile() {
+        AnalysisModel.ElementAnnotation other = new AnalysisModel.ElementAnnotation("file:///other/X.java", 1, 1, 1, 2,
+                "TYPE", "x.Box", List.of("@Immutable"), List.of(), Map.of());
+        AnalysisModel.Result first = AnalysisModel.merge(null, pass(1, other));
+        AnalysisModel.Result second = AnalysisModel.merge(first, pass(1, element("TYPE", "x.Box", "@Container")));
+        assertEquals(List.of(other, element("TYPE", "x.Box", "@Container")), second.elementAnnotations());
+    }
+
     @DisplayName("the first streamed pass becomes the displayed result")
     @Test
     public void mergeFromNothing() {

@@ -21,8 +21,10 @@ import io.codelaser.maddi.ide.client.AnalysisModel;
 import io.codelaser.maddi.ide.client.GutterText;
 import org.eclipse.core.resources.IFile;
 import org.eclipse.core.resources.IMarker;
+import org.eclipse.core.resources.IProject;
 import org.eclipse.core.resources.IResource;
 import org.eclipse.core.resources.IWorkspaceRoot;
+import org.eclipse.core.resources.ResourcesPlugin;
 import org.eclipse.core.runtime.CoreException;
 
 import java.io.IOException;
@@ -30,9 +32,14 @@ import java.io.InputStream;
 import java.net.URI;
 import java.nio.charset.Charset;
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Comparator;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 
 /**
@@ -47,7 +54,8 @@ import java.util.Set;
  *       once marked" must not look alike at a glance. Hints stay OUT of the Problems view, so they inform without
  *       flooding it. Parameters have none: their hint is inline.</li>
  * </ul>
- * Both are cleared and rebuilt on each analysis, and when a preference that shapes them changes.
+ * Both follow each analysis, and a preference that shapes them. Only the files whose markers differ are touched: an
+ * edit in one file leaves the markers of the others alone.
  */
 public final class MaddiMarkers {
 
@@ -62,33 +70,94 @@ public final class MaddiMarkers {
     private MaddiMarkers() {
     }
 
-    /** Clear all maddi markers under {@code root}, then create fresh ones for the latest result. */
-    public static void apply(IWorkspaceRoot root, AnalysisModel.Result result) throws CoreException {
-        apply(root, result, MaddiPreferences.showGuardFindings(), MaddiPreferences.showGutterIcons());
+    /** Make the markers those of {@link MaddiResults}, as the preferences want them. */
+    public static void refresh() throws CoreException {
+        AnalysisModel.Result result = MaddiResults.get().latest();
+        Set<IProject> analysed = MaddiResults.get().analysed();
+        ResourcesPlugin.getWorkspace().run(m -> apply(ResourcesPlugin.getWorkspace().getRoot(), result, analysed,
+                MaddiPreferences.showGuardFindings(), MaddiPreferences.showGutterIcons()), null);
     }
 
-    /** As above, with the two preferences given; visible for tests. */
-    public static void apply(IWorkspaceRoot root, AnalysisModel.Result result, boolean findings, boolean gutter)
-            throws CoreException {
-        root.deleteMarkers(VIOLATION_TYPE, true, IResource.DEPTH_INFINITE);
-        root.deleteMarkers(HINT_TYPE, true, IResource.DEPTH_INFINITE);
-        if (result == null) return;
+    /**
+     * As above, with everything given; visible for tests.
+     *
+     * @param analysed the projects {@code result} speaks for. The markers outlive a restart of Eclipse, the results do
+     *                 not: a project that has not been analysed since keeps the markers it has, as long as the
+     *                 preferences want their kind
+     */
+    public static void apply(IWorkspaceRoot root, AnalysisModel.Result result, Set<IProject> analysed,
+                             boolean findings, boolean gutter) throws CoreException {
+        Map<IResource, List<Wanted>> wanted = wanted(root, result, findings, gutter);
+        Map<IResource, List<IMarker>> present = new LinkedHashMap<>();
+        for (String type : List.of(VIOLATION_TYPE, HINT_TYPE)) {
+            boolean shown = VIOLATION_TYPE.equals(type) ? findings : gutter;
+            for (IMarker marker : root.findMarkers(type, true, IResource.DEPTH_INFINITE)) {
+                if (shown && !analysed.contains(marker.getResource().getProject())) continue;
+                present.computeIfAbsent(marker.getResource(), r -> new ArrayList<>()).add(marker);
+            }
+        }
+        Set<IResource> resources = new LinkedHashSet<>(present.keySet());
+        resources.addAll(wanted.keySet());
+        for (IResource resource : resources) {
+            List<IMarker> old = present.getOrDefault(resource, List.of());
+            List<Wanted> fresh = wanted.getOrDefault(resource, List.of());
+            if (same(old, fresh)) continue;
+            for (IMarker marker : old) marker.delete();
+            for (Wanted marker : fresh) resource.createMarker(marker.type()).setAttributes(marker.attributes());
+        }
+    }
 
+    /** A marker to be: its type, and the attributes that make it differ from another. */
+    private record Wanted(String type, Map<String, Object> attributes) {
+    }
+
+    private static final List<String> ATTRIBUTES = List.of(IMarker.SEVERITY, IMarker.MESSAGE, IMarker.LINE_NUMBER,
+            IMarker.CHAR_START, IMarker.CHAR_END);
+
+    /* in any order: the workspace does not keep the order in which markers were made */
+    private static boolean same(List<IMarker> old, List<Wanted> fresh) throws CoreException {
+        if (old.size() != fresh.size()) return false;
+        List<Wanted> left = new ArrayList<>(fresh);
+        for (IMarker marker : old) {
+            Map<String, Object> attributes = new HashMap<>();
+            for (String name : ATTRIBUTES) {
+                Object value = marker.getAttribute(name);
+                if (value != null) attributes.put(name, value);
+            }
+            if (!left.remove(new Wanted(marker.getType(), attributes))) return false;
+        }
+        return true;
+    }
+
+    private static Map<IResource, List<Wanted>> wanted(IWorkspaceRoot root, AnalysisModel.Result result,
+                                                       boolean findings, boolean gutter) {
+        Map<IResource, List<Wanted>> wanted = new LinkedHashMap<>();
+        if (result == null) return wanted;
+        Map<String, Optional<IFile>> files = new HashMap<>();
         Map<IFile, int[]> lineStarts = new HashMap<>();
         if (findings) {
             for (AnalysisModel.Finding finding : result.findings()) {
-                IFile file = locate(root, finding.uri());
-                if (file != null) createViolation(file, finding, lineStarts.computeIfAbsent(file, MaddiMarkers::lineStarts));
+                files.computeIfAbsent(String.valueOf(finding.uri()), uri -> Optional.ofNullable(locate(root, uri)))
+                        .ifPresent(file -> wanted.computeIfAbsent(file, f -> new ArrayList<>()).add(violation(finding,
+                                lineStarts.computeIfAbsent(file, MaddiMarkers::lineStarts))));
             }
         }
         if (gutter && result.elementAnnotations() != null) {
+            // by file: a method's parameters are found by name, and two projects may each have a type of that name
+            Map<String, List<AnalysisModel.ElementAnnotation>> byFile = new LinkedHashMap<>();
             for (AnalysisModel.ElementAnnotation element : result.elementAnnotations()) {
-                String text = gutterText(element, result.elementAnnotations());
-                if (text == null) continue;
-                IFile file = locate(root, element.uri());
-                if (file != null) createHint(file, element, text);
+                byFile.computeIfAbsent(String.valueOf(element.uri()), uri -> new ArrayList<>()).add(element);
             }
+            byFile.forEach((uri, elements) -> {
+                IFile file = files.computeIfAbsent(uri, u -> Optional.ofNullable(locate(root, u))).orElse(null);
+                if (file == null) return;
+                for (AnalysisModel.ElementAnnotation element : elements) {
+                    String text = gutterText(element, elements);
+                    if (text != null) wanted.computeIfAbsent(file, f -> new ArrayList<>()).add(hint(element, text));
+                }
+            });
         }
+        return wanted;
     }
 
     /** What an element's ruler icon says, or null when it gets none. */
@@ -106,24 +175,24 @@ public final class MaddiMarkers {
         return lines.isEmpty() ? null : GutterText.plain(lines);
     }
 
-    private static void createViolation(IFile file, AnalysisModel.Finding finding, int[] lineStarts)
-            throws CoreException {
-        IMarker marker = file.createMarker(VIOLATION_TYPE);
-        marker.setAttribute(IMarker.SEVERITY, severity(finding));
-        marker.setAttribute(IMarker.MESSAGE, message(finding));
-        if (finding.beginLine() != null) marker.setAttribute(IMarker.LINE_NUMBER, finding.beginLine());
+    private static Wanted violation(AnalysisModel.Finding finding, int[] lineStarts) {
+        Map<String, Object> attributes = new HashMap<>();
+        attributes.put(IMarker.SEVERITY, severity(finding));
+        attributes.put(IMarker.MESSAGE, message(finding));
+        if (finding.beginLine() != null) attributes.put(IMarker.LINE_NUMBER, finding.beginLine());
         int[] range = range(lineStarts, finding.beginLine(), finding.beginCol(), finding.endLine(), finding.endCol());
         if (range != null) {
-            marker.setAttribute(IMarker.CHAR_START, range[0]);
-            marker.setAttribute(IMarker.CHAR_END, range[1]);
+            attributes.put(IMarker.CHAR_START, range[0]);
+            attributes.put(IMarker.CHAR_END, range[1]);
         }
+        return new Wanted(VIOLATION_TYPE, attributes);
     }
 
-    private static void createHint(IFile file, AnalysisModel.ElementAnnotation element, String text)
-            throws CoreException {
-        IMarker marker = file.createMarker(AnalysisModel.isEventual(element) ? HINT_EVENTUAL_TYPE : HINT_TYPE);
-        marker.setAttribute(IMarker.MESSAGE, text);
-        if (element.beginLine() != null) marker.setAttribute(IMarker.LINE_NUMBER, element.beginLine());
+    private static Wanted hint(AnalysisModel.ElementAnnotation element, String text) {
+        Map<String, Object> attributes = new HashMap<>();
+        attributes.put(IMarker.MESSAGE, text);
+        if (element.beginLine() != null) attributes.put(IMarker.LINE_NUMBER, element.beginLine());
+        return new Wanted(AnalysisModel.isEventual(element) ? HINT_EVENTUAL_TYPE : HINT_TYPE, attributes);
     }
 
     /**
@@ -192,12 +261,16 @@ public final class MaddiMarkers {
         }
     }
 
-    /** maddi returns {@code file:///abs/File.java}; find the workspace file at that filesystem location. */
-    private static IFile locate(IWorkspaceRoot root, String uri) {
+    /**
+     * maddi returns {@code file:///abs/File.java}; find the workspace file at that filesystem location. With one
+     * project inside another's directory (a Maven parent and its modules) it is in both: the innermost one's counts.
+     */
+    static IFile locate(IWorkspaceRoot root, String uri) {
         if (uri == null) return null;
         try {
-            IFile[] files = root.findFilesForLocationURI(URI.create(uri));
-            return files.length == 0 ? null : files[0];
+            return Arrays.stream(root.findFilesForLocationURI(URI.create(uri)))
+                    .min(Comparator.comparingInt(f -> f.getProjectRelativePath().segmentCount()))
+                    .orElse(null);
         } catch (IllegalArgumentException e) {
             return null;
         }

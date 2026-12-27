@@ -10,6 +10,8 @@ section in plain bullets: `- ` items, with `**bold**` and `` `code` `` as the on
   `@ExternalEffects` with the kinds, its callers too. Before, `File.delete()` showed only `@NotModified`.
   The tooltip or hover says why: the chain of calls down to the library method that has the effect.
 - **`@Nullable(onlyIfNull=0)`**: a method that returns `null` only when an argument is `null` says which argument.
+- Eclipse: analysing one project keeps the markers, hints and findings of the other projects in the workspace, and only
+  the files whose markers changed are updated.
 
 ## 0.9.7
 

@@ -59,8 +59,7 @@ public class MaddiEclipsePlugin extends AbstractUIPlugin {
         String key = event.getProperty();
         if (MaddiPreferences.SHOW_GUARD_FINDINGS.equals(key) || MaddiPreferences.SHOW_GUTTER_ICONS.equals(key)) {
             Job.create("maddi: updating markers", monitor -> {
-                ResourcesPlugin.getWorkspace().run(m -> MaddiMarkers.apply(ResourcesPlugin.getWorkspace().getRoot(),
-                        MaddiResults.get().latest()), monitor);
+                MaddiMarkers.refresh();
             }).schedule();
         } else if (MaddiPreferences.HINT_FILTER.equals(key) || MaddiPreferences.INLINE_HINTS.equals(key)
                    || MaddiPreferences.HINT_PLACEMENT.equals(key)) {

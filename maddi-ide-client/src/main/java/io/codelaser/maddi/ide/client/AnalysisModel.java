@@ -452,8 +452,9 @@ public final class AnalysisModel {
                 current.elapsedMillis(), current.outcome());
     }
 
+    /* with the file: the result on screen can hold several projects, each with a type of the same name */
     private static String identity(ElementAnnotation e) {
-        return e.kind() + " " + e.fqn();
+        return e.kind() + " " + e.fqn() + " " + e.uri();
     }
 
     // ---- library elements (the daemon's libraryResult) ----

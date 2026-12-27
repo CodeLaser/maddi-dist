@@ -40,7 +40,9 @@ import org.eclipse.ui.PlatformUI;
 import java.nio.file.Path;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
@@ -230,6 +232,10 @@ public final class MaddiAnalysis {
         AnalysisModel.AnalyzeConfig config = new MaddiEclipseConfigBuilder()
                 .build(javaProject, jdkHome, MaddiPreferences.warnNearMisses())
                 .withClosedWorld(MaddiPreferences.closedWorld());
+        Set<IProject> covered = new LinkedHashSet<>(); // what the configuration holds
+        for (IJavaProject project : MaddiEclipseConfigBuilder.withRequiredProjects(javaProject)) {
+            covered.add(project.getProject());
+        }
         MaddiRun.get().started(javaProject.getElementName(), install.toString(), daemon.buildStamp(),
                 !MaddiResults.get().findings().isEmpty());
         if (reveal) revealFindingsView();
@@ -245,10 +251,8 @@ public final class MaddiAnalysis {
         }
         AnalysisModel.Result result = daemon.client().objectMapper().treeToValue(node, AnalysisModel.Result.class);
 
-        ResourcesPlugin.getWorkspace().run(
-                m -> MaddiMarkers.apply(ResourcesPlugin.getWorkspace().getRoot(), result),
-                null);
-        MaddiResults.get().update(result);
+        MaddiResults.get().update(result, covered);
+        MaddiMarkers.refresh(); // of all projects: this run's, and what earlier ones said of the others
         MaddiRun.get().finished(result);
         // Silence on a certified run; a run that stopped at the iteration cap or on a plateau produces
         // annotations indistinguishable from final ones, so that is worth a line. A partial parse takes
@@ -306,7 +310,7 @@ public final class MaddiAnalysis {
      * A non-terminal frame from the daemon: either progress, or values established so far.
      * <p>
      * Values are merged into what is already shown rather than replacing it — one frame is the elements of
-     * one analysis pass. Markers are deliberately left alone: {@link MaddiMarkers#apply} rebuilds the whole
+     * one analysis pass. Markers are deliberately left alone: {@link MaddiMarkers#apply} compares the whole
      * workspace's markers, far too heavy per pass, and findings are not partial anyway. Hints do update,
      * because they read {@link MaddiResults} through the code-mining provider.
      * <p>

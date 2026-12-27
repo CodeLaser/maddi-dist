@@ -19,8 +19,10 @@ package io.codelaser.maddi.ide.eclipse.tests;
 
 import io.codelaser.maddi.ide.client.AnalysisModel;
 import io.codelaser.maddi.ide.eclipse.MaddiMarkers;
+import io.codelaser.maddi.ide.eclipse.MaddiResults;
 import org.eclipse.core.resources.IFile;
 import org.eclipse.core.resources.IMarker;
+import org.eclipse.core.resources.IProject;
 import org.eclipse.core.resources.IResource;
 import org.eclipse.core.resources.ResourcesPlugin;
 import org.eclipse.jdt.core.IJavaProject;
@@ -29,8 +31,12 @@ import org.junit.jupiter.api.Test;
 
 import java.io.ByteArrayInputStream;
 import java.nio.charset.StandardCharsets;
+import java.util.Arrays;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.stream.Collectors;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -53,7 +59,7 @@ public class MaddiMarkersTest {
         AnalysisModel.Result result = result(uri);
 
         ResourcesPlugin.getWorkspace().run(m -> MaddiMarkers.apply(ResourcesPlugin.getWorkspace().getRoot(), result,
-                true, true), null);
+                Set.of(file.getProject()), true, true), null);
 
         IMarker[] violations = file.findMarkers(MaddiMarkers.VIOLATION_TYPE, false, IResource.DEPTH_ZERO);
         assertEquals(1, violations.length);
@@ -72,9 +78,68 @@ public class MaddiMarkersTest {
                 "clearing the hints clears the eventual ones too");
 
         ResourcesPlugin.getWorkspace().run(m -> MaddiMarkers.apply(ResourcesPlugin.getWorkspace().getRoot(), result,
-                false, false), null);
+                Set.of(file.getProject()), false, false), null);
         assertEquals(0, file.findMarkers(MaddiMarkers.VIOLATION_TYPE, true, IResource.DEPTH_ZERO).length);
         assertEquals(0, file.findMarkers(MaddiMarkers.HINT_TYPE, true, IResource.DEPTH_ZERO).length);
+    }
+
+    private static void apply(AnalysisModel.Result result, IFile... analysed) throws Exception {
+        Set<IProject> projects = Arrays.stream(analysed).map(IFile::getProject).collect(Collectors.toSet());
+        ResourcesPlugin.getWorkspace().run(m -> MaddiMarkers.apply(ResourcesPlugin.getWorkspace().getRoot(), result,
+                projects, true, true), null);
+    }
+
+    private static Set<Long> markerIds(IFile file) throws Exception {
+        Set<Long> ids = new HashSet<>();
+        for (String type : List.of(MaddiMarkers.VIOLATION_TYPE, MaddiMarkers.HINT_TYPE)) {
+            for (IMarker marker : file.findMarkers(type, true, IResource.DEPTH_ZERO)) ids.add(marker.getId());
+        }
+        return ids;
+    }
+
+    @Test
+    @DisplayName("a run on one project leaves the markers of another alone (maddi-dist#2)")
+    public void anotherProject() throws Exception {
+        IFile one = javaFile("MaddiMarkersOne");
+        IFile two = javaFile("MaddiMarkersTwo");
+        AnalysisModel.Result ofOne = result(one.getLocationURI().toString());
+        AnalysisModel.Result ofTwo = result(two.getLocationURI().toString());
+        apply(ofOne, one);
+        Set<Long> before = markerIds(one);
+        assertEquals(3, before.size());
+
+        // not analysed since Eclipse started: its markers are what an earlier session left
+        apply(ofTwo, two);
+        assertEquals(before, markerIds(one));
+        assertEquals(3, markerIds(two).size());
+
+        // both analysed: the same markers, not new ones that say the same
+        AnalysisModel.Result both = MaddiResults.combine(ofOne, ofTwo, one.getLocationURI().toString()::equals);
+        assertEquals(6, both.elementAnnotations().size());
+        assertEquals(2, both.findings().size());
+        Set<Long> beforeTwo = markerIds(two);
+        apply(both, one, two);
+        assertEquals(before, markerIds(one));
+        assertEquals(beforeTwo, markerIds(two));
+
+        // a new result without anything in project one: its markers go, and only they
+        apply(ofTwo, one, two);
+        assertEquals(Set.of(), markerIds(one));
+        assertEquals(beforeTwo, markerIds(two));
+    }
+
+    @Test
+    @DisplayName("a new result replaces what the covered project had, and the run's own data are the new run's")
+    public void combined() {
+        AnalysisModel.Result one = result("file:/one/A.java");
+        AnalysisModel.Result two = result("file:/two/A.java");
+        AnalysisModel.Result both = MaddiResults.combine(one, two, "file:/one/A.java"::equals);
+        AnalysisModel.Result again = MaddiResults.combine(both, new AnalysisModel.Result("again", List.of(), List.of(),
+                List.of(), 7, 0, 0, "UNKNOWN"), "file:/two/A.java"::equals);
+        assertEquals(two.elementAnnotations(), again.elementAnnotations());
+        assertEquals(two.findings(), again.findings());
+        assertEquals("again", again.requestId());
+        assertEquals(7, again.parseErrorCount());
     }
 
     @Test
@@ -107,7 +172,11 @@ public class MaddiMarkersTest {
     }
 
     private static IFile javaFile() throws Exception {
-        IJavaProject project = MaddiEclipseConfigBuilderTest.javaProject("MaddiMarkerSample");
+        return javaFile("MaddiMarkerSample");
+    }
+
+    private static IFile javaFile(String projectName) throws Exception {
+        IJavaProject project = MaddiEclipseConfigBuilderTest.javaProject(projectName);
         IFile file = project.getProject().getFile("A.java");
         byte[] bytes = SOURCE.getBytes(StandardCharsets.UTF_8);
         if (file.exists()) file.setContents(new ByteArrayInputStream(bytes), true, false, null);

@@ -163,9 +163,6 @@ Each of these is a GitHub issue (CodeLaser/maddi#24–CodeLaser/maddi#28); this 
   anyway. That rule also keeps the run's own build (Eclipse) and the manual action's double trigger (IntelliJ: its
   make callback and the compilation listener) from queueing a pointless second run. A stop empties the queue.
   VS Code has only the manual command, which says it is already analysing.
-- **(CodeLaser/maddi#25) Whole-workspace marker churn (Eclipse).** `MaddiMarkers.apply` deletes every maddi marker at
-  `DEPTH_INFINITE` from the workspace root and recreates them all, on every run. Wasteful now; wrong once
-  analysis is partial, since a partial result must not erase markers for files it did not look at.
 - **(CodeLaser/maddi#26) No builder / project nature (Eclipse).** Analysis is a resource-change listener, so there is no delta
   scoping. Related to 1: a real builder is the idiomatic place to hook incremental analysis.
 - **(CodeLaser/maddi#27) Quick fixes and richer hover (Eclipse).** IntelliJ has an external annotator with a why-chain tooltip;
