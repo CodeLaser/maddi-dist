@@ -72,4 +72,11 @@ tasks.test {
     val installDir = project(":maddi-ide-daemon").layout.buildDirectory.dir("install/maddi-ide-daemon")
     systemProperty("maddi.daemon.install", installDir.get().asFile.absolutePath)
     systemProperty("maddi.test.jdkHome", System.getProperty("java.home"))
+    // the download, as release-cli.sh publishes it: DaemonInstallerTest installs it and starts it
+    dependsOn(":maddi-ide-daemon:distZip")
+    systemProperty("maddi.daemon.zip", project(":maddi-ide-daemon").layout.buildDirectory
+        .file("distributions/maddi-daemon-${project.version}.zip").get().asFile.absolutePath)
 }
+
+// PreviousReleaseTest starts this build's daemon too; its system properties are those of `test` (java-library-conventions)
+tasks.named("slowTest") { dependsOn(":maddi-ide-daemon:installDist") }

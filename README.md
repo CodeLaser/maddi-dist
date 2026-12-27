@@ -214,7 +214,7 @@ Check out the three repositories side by side, as described in maddi's
 ./gradlew :maddi-mcp:installDist           # the MCP server, with that daemon in daemon/
 ```
 
-`release-cli.sh <tag>` builds the CLI, Kotlin and MCP zips and the MCP bundle, and publishes them with their
+`release-cli.sh <tag>` builds the CLI, Kotlin, MCP and IDE daemon zips and the MCP bundle, and publishes them with their
 checksums on the GitHub release for that tag; `release-eclipse.sh <tag>` publishes the Eclipse update site.
 
 `dogfood/` is a standalone build that applies the Gradle plugin to maddi's own CST. It is the proving ground for

@@ -145,6 +145,17 @@ distributions {
     }
 }
 
+// The daemon as a download of its own, maddi-daemon-<version>.zip (maddi-dist#8): release-cli.sh publishes it, and
+// DaemonInstaller (maddi-ide-client) installs it. Only the zip's name differs from this module's, not installDist's
+// directory; the licence texts are added here, as the plugins and the MCP server that embed installDist have their own.
+tasks.distZip {
+    archiveBaseName = "maddi-daemon"
+    from(rootProject.layout.projectDirectory) {
+        include("LICENSE", "NOTICE", "THIRD-PARTY.txt")
+        into("maddi-daemon-${project.version}") // the zip's top directory
+    }
+}
+
 // The analyze test points a real on-disk project at the e2immu annotations (maddi-support, on the test
 // classpath) as its "hot class files", exactly as the plugin will point maddi at IntelliJ's output.
 tasks.test {

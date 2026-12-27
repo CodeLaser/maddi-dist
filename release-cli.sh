@@ -12,6 +12,7 @@
 #                                      and the MCP Registry
 #   maddi-vscode (task vscode:package) — the VS Code extension, maddi-vscode-<version>.vsix, with the IDE daemon
 #                                      bundled in its daemon/ directory
+#   maddi-daemon (maddi-ide-daemon:distZip) — the IDE daemon alone, for a plugin that downloads it (DaemonInstaller)
 #
 # Each zip gets a <zip>.sha256 beside it. The IDE plugins download maddi-kotlin-<version>.zip from release
 # v<version> (KotlinFrontEndInstaller) and refuse it without a matching checksum, so the tag must be the
@@ -63,7 +64,7 @@ if [[ "$VSCODE_VERSION" != "$VERSION" ]]; then
 fi
 
 echo "==> Building the CLI distributions and the MCP server (version from gradle.properties)"
-./gradlew :maddi-cli:distZip :maddi-cli-kotlin:distZip :maddi-mcp:distZip :maddi-mcp:mcpb
+./gradlew :maddi-cli:distZip :maddi-cli-kotlin:distZip :maddi-mcp:distZip :maddi-mcp:mcpb :maddi-ide-daemon:distZip
 echo "==> Building the VS Code extension, with the daemon bundled"
 task vscode:package
 
@@ -73,14 +74,16 @@ KOTLIN_ZIP=$(ls maddi-cli-kotlin/build/distributions/maddi-kotlin-*.zip)
 MCP_ZIP=$(ls maddi-mcp/build/distributions/maddi-mcp-*.zip)
 MCPB="maddi-mcp/build/distributions/maddi-mcp-$VERSION.mcpb"
 VSIX="maddi-vscode/maddi-vscode-$VERSION.vsix"
+DAEMON_ZIP="maddi-ide-daemon/build/distributions/maddi-daemon-$VERSION.zip"
 echo "    openjdk runner: $OPENJDK_ZIP"
 echo "    kotlin  runner: $KOTLIN_ZIP"
 echo "    MCP server:     $MCP_ZIP"
 echo "    MCP bundle:     $MCPB"
 echo "    VS Code:        $VSIX"
+echo "    IDE daemon:     $DAEMON_ZIP"
 
 # "<hex>  <file name>", the sha256sum format; shasum ships with macOS and perl alike
-for zip in "$OPENJDK_ZIP" "$KOTLIN_ZIP" "$MCP_ZIP" "$MCPB" "$VSIX"; do
+for zip in "$OPENJDK_ZIP" "$KOTLIN_ZIP" "$MCP_ZIP" "$MCPB" "$VSIX" "$DAEMON_ZIP"; do
     (cd "$(dirname "$zip")" && shasum -a 256 "$(basename "$zip")" > "$(basename "$zip").sha256")
 done
 
@@ -123,8 +126,9 @@ else
 fi
 
 gh release upload "$TAG" -R "$REPO" "$OPENJDK_ZIP" "$OPENJDK_ZIP.sha256" "$KOTLIN_ZIP" "$KOTLIN_ZIP.sha256" \
-    "$MCP_ZIP" "$MCP_ZIP.sha256" "$MCPB" "$MCPB.sha256" "$VSIX" "$VSIX.sha256" --clobber
-echo "==> Both CLI zips, the MCP server's zip and bundle, the VS Code extension, and their checksums attached to" \
+    "$MCP_ZIP" "$MCP_ZIP.sha256" "$MCPB" "$MCPB.sha256" "$VSIX" "$VSIX.sha256" \
+    "$DAEMON_ZIP" "$DAEMON_ZIP.sha256" --clobber
+echo "==> Both CLI zips, the MCP server's zip and bundle, the VS Code extension, the IDE daemon, and their checksums attached to" \
      "release $TAG on $REPO."
 
 if [[ "$REPO" == "CodeLaser/maddi" ]]; then REGISTRY="${MADDI_MCP_REGISTRY:-publish}"; else REGISTRY="${MADDI_MCP_REGISTRY:-none}"; fi

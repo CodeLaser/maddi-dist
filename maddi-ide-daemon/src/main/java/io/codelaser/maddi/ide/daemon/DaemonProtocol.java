@@ -36,8 +36,8 @@ public final class DaemonProtocol {
 
     /**
      * The version of this protocol, which a client names in its handshake and the daemon checks. A plugin and a
-     * daemon of different releases may meet (a daemon install override, and later a daemon downloaded apart from
-     * the plugin), and a mismatch must be refused at the handshake with a message saying so, rather than surface
+     * daemon of different releases may meet (a daemon install override, or a daemon downloaded apart from the
+     * plugin), and a mismatch must be refused at the handshake with a message saying so, rather than surface
      * later as a mis-read result.
      * <ul>
      *   <li>1 — 0.9.1 to 0.9.5. Never checked: it stayed 1 through per-module source sets, streamed partial
@@ -45,6 +45,10 @@ public final class DaemonProtocol {
      *   <li>2 — from 0.9.6. The daemon refuses a client of another version with an {@code error} of kind
      *       {@code protocol}; the client refuses an acknowledgement of another version.</li>
      * </ul>
+     * The two need the same version, not the same release (CodeLaser/maddi-dist#8): within a version, a request that an
+     * older daemon lacks is answered with {@code bad-request}, and the client does without. PreviousReleaseTest
+     * (maddi-ide-client) runs each side of this build against the other side of an earlier release.
+     * <p>
      * Bump it with any change a client of the previous version would misread; a field added for clients to ignore
      * does not need one (both sides ignore unknown fields).
      */
