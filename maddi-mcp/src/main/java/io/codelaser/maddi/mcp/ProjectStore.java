@@ -40,6 +40,7 @@ import com.fasterxml.jackson.databind.ser.std.StdSerializer;
 
 import io.codelaser.maddi.ide.client.AnalysisModel;
 import io.codelaser.maddi.inspection.api.resource.BuildFiles;
+import io.codelaser.maddi.project.config.BuildFailure;
 import io.codelaser.maddi.project.config.CaptureSpec;
 import io.codelaser.maddi.project.config.CompileLogCapture;
 import io.codelaser.maddi.project.config.ConfiguredBy;
@@ -76,10 +77,12 @@ public final class ProjectStore implements ProjectRecords {
      * @param buildFiles the build files {@code sourceFile} recorded when {@code config} was read from it: when they
      *                   differ, a build tool wrote it again, and it is read again; null when unknown
      * @param regenerate null when there is no way to compute it again
+     * @param buildFailure the build the configuration was captured from failed after compiling part of the project,
+     *                   and {@code config} holds only that part; null when it passed, or nothing was captured
      */
     public record StoredProject(String name, String kind, String sourceFile, Regenerate regenerate,
                                 BuildFiles buildFiles, String configuredAt, AnalysisModel.AnalyzeConfig config,
-                                String daemonJdk, Boolean closedWorld) {
+                                String daemonJdk, Boolean closedWorld, BuildFailure buildFailure) {
         public static final String INPUT_CONFIGURATION = "inputConfiguration";
         public static final String DIRECTORIES = "directories";
         public static final String GRADLE = "gradle";
@@ -90,7 +93,8 @@ public final class ProjectStore implements ProjectRecords {
         static StoredProject of(ProjectRecord record, String daemonJdk, Boolean closedWorld) {
             return new StoredProject(record.name(), kindOf(record.configuredBy()),
                     record.inputConfiguration() == null ? null : record.inputConfiguration().toString(),
-                    record.regenerate(), null, record.configuredAt().toString(), null, daemonJdk, closedWorld);
+                    record.regenerate(), null, record.configuredAt().toString(), null, daemonJdk, closedWorld,
+                    null);
         }
 
         public boolean isClosedWorld() {
@@ -105,17 +109,22 @@ public final class ProjectStore implements ProjectRecords {
         /** Its configuration as read from {@code sourceFile}, which recorded {@code fileBuildFiles}. */
         public StoredProject with(AnalysisModel.AnalyzeConfig newConfig, BuildFiles fileBuildFiles) {
             return new StoredProject(name, kind, sourceFile, regenerate, fileBuildFiles, configuredAt, newConfig,
-                    daemonJdk, closedWorld);
+                    daemonJdk, closedWorld, buildFailure);
+        }
+
+        public StoredProject withBuildFailure(BuildFailure failure) {
+            return new StoredProject(name, kind, sourceFile, regenerate, buildFiles, configuredAt, config, daemonJdk,
+                    closedWorld, failure);
         }
 
         public StoredProject withDaemonJdk(String jdk) {
             return new StoredProject(name, kind, sourceFile, regenerate, buildFiles, configuredAt, config, jdk,
-                    closedWorld);
+                    closedWorld, buildFailure);
         }
 
         public StoredProject withClosedWorld(Boolean closed) {
             return new StoredProject(name, kind, sourceFile, regenerate, buildFiles, configuredAt, config, daemonJdk,
-                    closed);
+                    closed, buildFailure);
         }
 
         private static String kindOf(ConfiguredBy by) {

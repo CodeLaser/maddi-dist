@@ -27,6 +27,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.JsonNodeFactory;
 
 import io.codelaser.maddi.ide.client.AnalysisModel;
+import io.codelaser.maddi.project.config.BuildFailure;
 import java.util.Objects;
 
 /**
@@ -50,6 +51,7 @@ public final class AnalysisRun {
     private String error;
     private long endNanos;
     private String configuration;
+    private BuildFailure buildFailure;
     private Process process;
     private String finishedAt;
     private long restoredElapsedSeconds = -1;
@@ -64,12 +66,12 @@ public final class AnalysisRun {
      */
     public record Snapshot(String id, String project, Map<String, Object> scope, State state, String configuration,
                            long elapsedSeconds, int passesStreamed, String finishedAt, AnalysisModel.Result result,
-                           String incremental) {
+                           String incremental, BuildFailure buildFailure) {
     }
 
     public synchronized Snapshot snapshot() {
         return new Snapshot(id, project, scope, state, configuration, elapsedSeconds(), lastIteration + 1,
-                finishedAt, result, incremental());
+                finishedAt, result, incremental(), buildFailure);
     }
 
     public static AnalysisRun restore(Snapshot snapshot) {
@@ -82,6 +84,7 @@ public final class AnalysisRun {
         run.finishedAt = snapshot.finishedAt();
         run.restoredElapsedSeconds = snapshot.elapsedSeconds();
         run.restoredIncremental = snapshot.incremental();
+        run.buildFailure = snapshot.buildFailure();
         return run;
     }
 
@@ -198,6 +201,23 @@ public final class AnalysisRun {
         configuration = note;
     }
 
+    /** The configuration holds only what a failed build compiled; null when it is complete. */
+    synchronized void buildFailure(BuildFailure failure) {
+        buildFailure = failure;
+    }
+
+    /** What a partial configuration misses, and how to complete it, as a tool answers it. */
+    static Map<String, Object> describe(BuildFailure failure) {
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("note", "PARTIAL: the build failed after compiling part of the project, and only that part is"
+                        + " configured. Once the build is fixed, call configure_project again");
+        out.put("exitCode", failure.exitCode());
+        if (!failure.failedModules().isEmpty()) out.put("failedModules", failure.failedModules());
+        if (!failure.skippedModules().isEmpty()) out.put("skippedModules", failure.skippedModules());
+        if (failure.buildLog() != null) out.put("buildLog", failure.buildLog().toString());
+        return out;
+    }
+
     /**
      * The process this run waits for before the analysis, which {@link #stop()} must end too; null when done. One
      * handed over after the stop (it started before, the stop came before its hand-over) is killed at once.
@@ -297,6 +317,7 @@ public final class AnalysisRun {
             out.put("progress", progress);
         }
         if (configuration != null) out.put("configuration", configuration);
+        if (buildFailure != null) out.put("buildFailure", describe(buildFailure));
         if (lastIteration >= 0 && state != State.FINISHED) out.put("passesStreamed", lastIteration + 1);
         if (error != null) out.put("error", error);
         String incremental = incremental();

@@ -86,7 +86,9 @@ public final class McpTools {
                         but cannot be redone. Compile the project first. Or, for a Gradle or Maven build without the \
                         maddi plugin: workingDirectory alone (or with build 'gradle' or 'maven'). The configuration is \
                         then made by compiling every Java source set with javac's arguments logged, at the next \
-                        analyze (or analyze with configureOnly), and made again whenever the build files change. Any \
+                        analyze (or analyze with configureOnly), and made again whenever the build files change. When that \
+                        build fails after compiling part of the project, that part is configured, and buildFailure \
+                        in the run's status says what is missing: configure again once the build is fixed. Any \
                         other build: build 'compileLog' with compileCommand (a command whose output shows javac's \
                         command lines) or compileLog (a log already written), optionally javacPattern, and the \
                         buildFileGlobs whose change makes the configuration stale (without them it is never checked).""",

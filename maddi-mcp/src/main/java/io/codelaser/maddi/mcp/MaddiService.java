@@ -39,7 +39,9 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 
 import io.codelaser.maddi.ide.client.AnalysisModel;
 import io.codelaser.maddi.ide.client.MaddiDaemonProcess;
+import io.codelaser.maddi.project.config.BuildFailure;
 import io.codelaser.maddi.project.config.BuildFileCheck;
+import io.codelaser.maddi.project.config.CaptureException;
 import io.codelaser.maddi.project.config.CaptureListener;
 import io.codelaser.maddi.project.config.ProjectConfigurator;
 import io.codelaser.maddi.project.config.ProjectRecord;
@@ -249,6 +251,7 @@ public final class MaddiService implements Closeable {
             return out;
         }
         out.putAll(freshness(project).describe());
+        if (project.buildFailure() != null) out.put("buildFailure", AnalysisRun.describe(project.buildFailure()));
         out.put("workingDirectory", config.workingDirectory());
         if (config.sdkHome() != null) out.put("sdkHome", config.sdkHome());
         List<Map<String, Object>> sets = new ArrayList<>();
@@ -352,6 +355,7 @@ public final class MaddiService implements Closeable {
         try {
             ProjectStore.StoredProject project = upToDate(run, stored, allowStale);
             if (project == null) return; // the run has failed, saying why
+            run.buildFailure(project.buildFailure());
             if (configureOnly) {
                 run.configured();
                 return;
@@ -451,8 +455,9 @@ public final class MaddiService implements Closeable {
 
     /**
      * The project's configuration, as maddi-project-config opens it: made again first when its build files changed
-     * and it knows how, made for the first time when a capture has not run yet. Null when the run cannot go on,
-     * having failed or been stopped.
+     * and it knows how, made for the first time when a capture has not run yet. That first time, a build that failed
+     * after compiling is accepted, for what it compiled; made again, it is refused, as it would replace a
+     * configuration that may be complete. Null when the run cannot go on, having failed or been stopped.
      */
     private ProjectStore.StoredProject upToDate(AnalysisRun run, ProjectStore.StoredProject project,
                                                 boolean allowStale) throws IOException {
@@ -469,11 +474,21 @@ public final class MaddiService implements Closeable {
         };
         boolean first = project.config() == null;
         ProjectConfigurator.Opened opened;
+        BuildFailure failure = project.buildFailure();
         try {
             if (project.sourceFile() == null) return storedBeforeAFile(run, project, allowStale);
             if (first && project.regenerate() != null) {
                 run.phase("configure", "making the configuration: " + project.regenerate().describe());
-                opened = configurator.refresh(project.name(), List.of(Path.of(project.sourceFile())), listener);
+                if (project.regenerate().isCapture()) {
+                    // not refresh: a configure asked for a new configuration, whatever file an earlier one left
+                    ProjectConfigurator.Configured made = configurator.configured(project.name(),
+                            new ProjectConfigurator.FromCapture(project.regenerate().capture()), listener);
+                    failure = made.failure();
+                    BuildFileCheck.Freshness now = BuildFileCheck.check(made.record().inputConfiguration());
+                    opened = new ProjectConfigurator.Opened(made.record(), now, now, "made, for the first time");
+                } else {
+                    opened = configurator.refresh(project.name(), List.of(Path.of(project.sourceFile())), listener);
+                }
             } else {
                 run.phase("configure", "checking the build files");
                 opened = configurator.open(project.name(), allowStale, listener);
@@ -487,6 +502,11 @@ public final class MaddiService implements Closeable {
             return null;
         } catch (IOException | RuntimeException e) {
             if (run.state() != AnalysisRun.State.RUNNING) return null; // stopped: the build was killed
+            if (e instanceof CaptureException && !first) {
+                run.fail(e.getMessage() + "; the stored configuration stays as it was. Fix the build, or call"
+                         + " configure_project again to go on with what it compiles");
+                return null;
+            }
             throw e; // a failed build names its exit code and its log
         }
         if (run.state() != AnalysisRun.State.RUNNING) return null; // stopped meanwhile
@@ -515,7 +535,8 @@ public final class MaddiService implements Closeable {
         ProjectConfigs.check(config);
         ProjectStore.StoredProject fresh = ProjectStore.StoredProject.of(opened.record(), project.daemonJdk(),
                         project.closedWorld())
-                .with(config, BuildFileCheck.buildFilesOf(file));
+                .with(config, BuildFileCheck.buildFilesOf(file))
+                .withBuildFailure(madeAgain ? null : failure); // made again: that build passed
         synchronized (this) {
             store.save(fresh);
             projects.put(fresh.name(), fresh);
