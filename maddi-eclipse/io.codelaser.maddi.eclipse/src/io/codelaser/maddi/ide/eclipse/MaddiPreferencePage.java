@@ -35,6 +35,8 @@ import java.util.List;
  */
 public class MaddiPreferencePage extends FieldEditorPreferencePage implements IWorkbenchPreferencePage {
 
+    private MaddiVersionField version;
+
     public MaddiPreferencePage() {
         super(GRID);
     }
@@ -51,8 +53,13 @@ public class MaddiPreferencePage extends FieldEditorPreferencePage implements IW
     protected void createFieldEditors() {
         addField(new ComboFieldEditor(MaddiPreferences.JDK_HOME,
                 "maddi JDK (25+):", jdkChoices(), getFieldEditorParent()));
-        addField(new DirectoryFieldEditor(MaddiPreferences.DAEMON_INSTALL,
-                "Daemon install override:", getFieldEditorParent()));
+        version = new MaddiVersionField(getFieldEditorParent());
+        addField(version);
+        DirectoryFieldEditor install = new DirectoryFieldEditor(MaddiPreferences.DAEMON_INSTALL,
+                "Daemon install override:", getFieldEditorParent());
+        install.getTextControl(getFieldEditorParent()).setToolTipText(
+                "A daemon distribution's directory, used instead of the version above.");
+        addField(install);
         IntegerFieldEditor xmx = new IntegerFieldEditor(MaddiPreferences.DAEMON_XMX_MB,
                 "Daemon max heap (MB):", getFieldEditorParent());
         xmx.setValidRange(512, 131072);
@@ -81,6 +88,24 @@ public class MaddiPreferencePage extends FieldEditorPreferencePage implements IW
         addField(new BooleanFieldEditor(MaddiPreferences.INCREMENTAL_REANALYSIS,
                 "Incremental re-analysis (experimental: after an edit, only what changed; never certified)",
                 getFieldEditorParent()));
+    }
+
+    /**
+     * Another maddi version is stored last, as it is first downloaded, and started on the JDK just stored. When that
+     * fails the page stays open and says why, and the version is what it was.
+     */
+    @Override
+    public boolean performOk() {
+        if (!super.performOk()) return false;
+        String problem = version.storeChoice();
+        // one line: the message area cuts the rest, and the last lines of a daemon that did not start are the log's
+        setErrorMessage(problem == null ? null : problem.lines().findFirst().orElse(problem));
+        if (problem != null) MaddiEclipsePlugin.error(problem, null);
+        return problem == null;
+    }
+
+    MaddiVersionField version() {
+        return version;
     }
 
     /**

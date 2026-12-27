@@ -232,7 +232,7 @@ public class MaddiFindingsView extends ViewPart {
         daemonLabel.setText(state.daemonInstall().isEmpty()
                 ? "daemon: not started yet. It starts with the first analysis (Project → Analyze with maddi); its"
                   + " output goes to " + MaddiAnalysis.daemonLogFile()
-                : "daemon: build " + state.daemonBuild() + " at " + state.daemonInstall());
+                : "daemon: " + state.daemonBuild() + " at " + state.daemonInstall());
         String text = MaddiRun.get().logText();
         if (!text.equals(log.getText())) {
             log.setText(text);

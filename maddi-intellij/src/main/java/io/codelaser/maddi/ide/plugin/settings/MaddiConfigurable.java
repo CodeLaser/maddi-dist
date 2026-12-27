@@ -53,17 +53,10 @@ import com.intellij.util.ui.JBUI;
 import java.util.Objects;
 
 import io.codelaser.maddi.ide.client.DaemonInstaller;
+import io.codelaser.maddi.ide.client.DaemonInstaller.Offer;
 
 /** Settings → Tools → maddi. Configures the maddi JDK (25+), the daemon, and the display surfaces. */
 public class MaddiConfigurable implements Configurable {
-
-    /** A maddi version in the list; the empty one is the plugin's own. */
-    record VersionItem(String version, String label) {
-        @Override
-        public String toString() {
-            return label;
-        }
-    }
 
     // the JDK chooser of Project Structure: the IDE's registered JDKs (25+ only), plus Add / Download JDK
     private ProjectSdksModel sdksModel;
@@ -72,7 +65,7 @@ public class MaddiConfigurable implements Configurable {
     // a reference item, so that it is kept unless the user picks another
     private SdkListItem unregisteredItem;
     private String unregisteredHome;
-    private ComboBox<VersionItem> daemonVersion;
+    private ComboBox<Offer> daemonVersion;
     // what GitHub offered when last asked; empty until the user asks
     private List<String> availableVersions = List.of();
     private TextFieldWithBrowseButton daemonInstallField;
@@ -133,8 +126,7 @@ public class MaddiConfigurable implements Configurable {
                 .addTooltip("maddi runs on this JDK and reads java.base from it. NOT the analyzed project's SDK."
                         + " None listed? Add or download one from the list.")
                 .addLabeledComponent("maddi version:", versionPanel, 1, false)
-                .addTooltip("The analyzer to run: the one bundled with the plugin, or another release, downloaded"
-                        + " (about 20 MB) when you apply. Another version can give other results for the same code.")
+                .addTooltip("Another release is downloaded when you apply. It can give other results for the same code.")
                 .addLabeledComponent("Daemon install override:", daemonInstallField, 1, false)
                 .addTooltip("A daemon distribution's directory, used instead of the version above.")
                 .addLabeledComponent("Daemon max heap (MB):", xmxSpinner, 1, false)
@@ -245,29 +237,17 @@ public class MaddiConfigurable implements Configurable {
 
     /** The bundled version, the installed ones and those GitHub offered, newest first, with {@code selected} selected. */
     private void fillVersions(String selected) {
-        String bundled = DaemonInstaller.versionOf(MaddiDaemonVersions.bundled());
-        List<String> installed = MaddiDaemonVersions.installer().installedVersions();
-        List<String> versions = new ArrayList<>(installed);
-        versions.addAll(availableVersions);
-        if (!selected.isEmpty()) versions.add(selected); // also when it is gone: the user is to see what is set
-        versions.sort(DaemonInstaller.VERSIONS.reversed());
-
-        DefaultComboBoxModel<VersionItem> model = new DefaultComboBoxModel<>();
-        model.addElement(new VersionItem("", "Bundled" + (bundled == null ? "" : " (" + bundled + ")")));
-        for (String version : versions.stream().distinct().toList()) {
-            // the plugin's own release is the bundled one
-            if (version.equals(bundled) && !version.equals(selected)) continue;
-            String state = installed.contains(version) ? "installed"
-                    : availableVersions.contains(version) ? "to download" : "not installed";
-            VersionItem item = new VersionItem(version, version + " (" + state + ")");
-            model.addElement(item);
-            if (version.equals(selected)) model.setSelectedItem(item);
+        DefaultComboBoxModel<Offer> model = new DefaultComboBoxModel<>();
+        for (Offer offer : MaddiDaemonVersions.installer().offers(
+                DaemonInstaller.versionOf(MaddiDaemonVersions.bundled()), availableVersions, selected)) {
+            model.addElement(offer);
+            if (offer.version().equals(selected)) model.setSelectedItem(offer);
         }
         daemonVersion.setModel(model);
     }
 
     private String selectedVersion() {
-        return daemonVersion.getSelectedItem() instanceof VersionItem item ? item.version() : "";
+        return daemonVersion.getSelectedItem() instanceof Offer item ? item.version() : "";
     }
 
     /** Ask GitHub which versions there are: on the button only, as the settings page is otherwise offline. */
@@ -286,8 +266,8 @@ public class MaddiConfigurable implements Configurable {
     }
 
     /** For the tests: the list as shown, and a choice in it. */
-    List<VersionItem> versions() {
-        List<VersionItem> items = new ArrayList<>();
+    List<Offer> versions() {
+        List<Offer> items = new ArrayList<>();
         for (int i = 0; i < daemonVersion.getItemCount(); i++) items.add(daemonVersion.getItemAt(i));
         return items;
     }

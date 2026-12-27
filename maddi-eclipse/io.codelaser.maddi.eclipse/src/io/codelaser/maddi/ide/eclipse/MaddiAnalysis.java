@@ -19,6 +19,7 @@ package io.codelaser.maddi.ide.eclipse;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import io.codelaser.maddi.ide.client.AnalysisModel;
+import io.codelaser.maddi.ide.client.DaemonChoice;
 import io.codelaser.maddi.ide.client.MaddiDaemonProcess;
 import org.eclipse.core.resources.IProject;
 import org.eclipse.core.resources.IWorkspace;
@@ -209,11 +210,12 @@ public final class MaddiAnalysis {
                     + " Window → Preferences → Java → Installed JREs, or choose one in Window → Preferences → maddi.",
                     null);
         }
-        Path install = MaddiDaemonInstall.resolve(); // configured dir, else the copy bundled in the plugin
-        if (install == null) {
-            return failed(javaProject, reveal, "configuration", "this build of the plugin has no daemon bundled;"
-                    + " set a daemon install directory in Window → Preferences → maddi.", null);
+        DaemonChoice choice = MaddiDaemonInstall.choice();
+        if (choice.problem() != null) {
+            return failed(javaProject, reveal, "configuration", choice.problem()
+                    + ". See Window → Preferences → maddi.", null);
         }
+        Path install = choice.installDir();
 
         // fresh class files first, as IntelliJ compiles before it analyses: the parser resolves against them
         progress.subTask("building " + javaProject.getElementName());
@@ -226,7 +228,7 @@ public final class MaddiAnalysis {
                 MaddiDaemonProcess.incrementalJvmArgs(MaddiPreferences.incrementalReanalysis()), daemonLogFile());
         // WHICH daemon answered: the bundled one is a build, not a version, and a stale bundle presents as an
         // analyzer regression rather than as a stale bundle (2026-08-24). See DaemonMain's build stamp.
-        MaddiEclipsePlugin.info("maddi daemon: install=" + install + ", build=" + daemon.buildStamp());
+        MaddiEclipsePlugin.info("maddi daemon: " + choice.source() + ", version=" + choice.version() + ", install=" + install + ", build=" + daemon.buildStamp());
 
         progress.subTask("building the project model");
         AnalysisModel.AnalyzeConfig config = new MaddiEclipseConfigBuilder()
@@ -236,7 +238,8 @@ public final class MaddiAnalysis {
         for (IJavaProject project : MaddiEclipseConfigBuilder.withRequiredProjects(javaProject)) {
             covered.add(project.getProject());
         }
-        MaddiRun.get().started(javaProject.getElementName(), install.toString(), daemon.buildStamp(),
+        MaddiRun.get().started(javaProject.getElementName(), install.toString(),
+                "maddi " + choice.version() + ", build " + daemon.buildStamp(),
                 !MaddiResults.get().findings().isEmpty());
         if (reveal) revealFindingsView();
         // Streamed frames land here: values established by each analysis pass, so the editor is annotated
@@ -292,6 +295,9 @@ public final class MaddiAnalysis {
         MaddiRun.get().failed(javaProject.getElementName(), kind, message);
         IStatus status = new Status(IStatus.ERROR, MaddiEclipsePlugin.PLUGIN_ID,
                 "maddi analysis failed: " + message.lines().findFirst().orElse("")
+                + (MaddiPreferences.daemonInstall().isEmpty() && !MaddiPreferences.daemonVersion().isEmpty()
+                ? "\nThis is maddi " + MaddiPreferences.daemonVersion() + ", chosen in Window → Preferences → maddi;"
+                  + " choose \"Bundled\" there to go back to the plugin's own." : "")
                 + "\nThe maddi Findings view has the details; the daemon's own output is in " + daemonLogFile(), t);
         if (!reveal) {
             MaddiEclipsePlugin.get().getLog().log(status);

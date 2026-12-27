@@ -170,6 +170,35 @@ public final class DaemonInstaller {
         }
     }
 
+    /** A version in a plugin's list: the empty one is the plugin's own. */
+    public record Offer(String version, String label) {
+        @Override
+        public String toString() {
+            return label;
+        }
+    }
+
+    /**
+     * What a settings page lists: the bundled version, then the installed ones and the {@code available} ones, newest
+     * first, each with its state; and {@code selected}, also when it is gone, as the user is to see what is set.
+     *
+     * @param bundled   the version of the plugin's own daemon, or {@code null}; not listed again as a release
+     * @param available what {@link #available()} said when last asked, or nothing
+     */
+    public List<Offer> offers(String bundled, List<String> available, String selected) {
+        List<String> installed = installedVersions();
+        Set<String> versions = new HashSet<>(installed);
+        versions.addAll(available);
+        versions.remove(bundled);
+        if (!selected.isEmpty()) versions.add(selected);
+        List<Offer> offers = new ArrayList<>();
+        offers.add(new Offer("", "Bundled" + (bundled == null ? "" : " (" + bundled + ")")));
+        versions.stream().sorted(VERSIONS.reversed()).forEach(version -> offers.add(new Offer(version, version
+                + (installed.contains(version) ? " (installed)" : available.contains(version) ? " (to download)"
+                : " (not installed)"))));
+        return List.copyOf(offers);
+    }
+
     /** By number, part by part: 0.9.10 comes after 0.9.9. */
     public static final Comparator<String> VERSIONS = (a, b) -> {
         String[] as = a.split("[.+-]");

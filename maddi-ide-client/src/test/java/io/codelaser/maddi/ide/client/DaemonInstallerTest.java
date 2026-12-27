@@ -151,6 +151,12 @@ public class DaemonInstallerTest {
 
         DaemonChoice override = DaemonChoice.of(tmp.toString(), "0.9.9", bundled, installer);
         assertEquals(DaemonChoice.Source.OVERRIDE, override.source());
+        assertNotNull(DaemonChoice.of("", "", null, installer).problem());
+
+        // the list: the plugin's own release is not offered again, and what is set shows even when it is gone
+        assertEquals(List.of("Bundled (0.9.8)", "0.9.10 (to download)", "0.9.9 (installed)", "0.9.1 (not installed)"),
+                installer.offers("0.9.8", List.of("0.9.10", "0.9.9", "0.9.8"), "0.9.1").stream()
+                        .map(DaemonInstaller.Offer::label).toList());
         assertTrue(override.problem().contains("holds no maddi daemon"), override.problem());
         Files.createDirectories(tmp.resolve("bin"));
         assertNull(DaemonChoice.of(tmp.toString(), "0.9.9", bundled, installer).problem());

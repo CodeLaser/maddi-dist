@@ -37,7 +37,7 @@ public record DaemonChoice(Path installDir, Source source, String version, Strin
     /**
      * @param override  the directory in the settings; blank or {@code null}: none
      * @param chosen    the version in the settings; blank or {@code null}: the bundled one
-     * @param bundled   the plugin's own daemon
+     * @param bundled   the plugin's own daemon; {@code null} when it has none
      * @param installer where the downloaded versions are
      */
     public static DaemonChoice of(String override, String chosen, Path bundled, DaemonInstaller installer) {
@@ -52,6 +52,9 @@ public record DaemonChoice(Path installDir, Source source, String version, Strin
             Path installed = installer.installed(version);
             return new DaemonChoice(installed == null ? installer.homeFor(version) : installed, Source.CHOSEN, version,
                     installed == null ? "maddi " + version + " is chosen in the settings, but is not installed" : null);
+        }
+        if (bundled == null) {
+            return new DaemonChoice(null, Source.BUNDLED, null, "this build of the plugin has no daemon bundled");
         }
         return new DaemonChoice(bundled, Source.BUNDLED, DaemonInstaller.versionOf(bundled), null);
     }

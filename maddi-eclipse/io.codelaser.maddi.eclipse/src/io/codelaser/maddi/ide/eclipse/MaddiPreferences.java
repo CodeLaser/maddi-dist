@@ -29,6 +29,7 @@ public final class MaddiPreferences {
 
     public static final String JDK_HOME = "maddi.jdkHome";
     public static final String DAEMON_INSTALL = "maddi.daemonInstall";
+    public static final String DAEMON_VERSION = "maddi.daemonVersion";
     public static final String DAEMON_XMX_MB = "maddi.daemonXmxMb";
     public static final String HINT_FILTER = "maddi.hintFilter";
     public static final String AUTO_ANALYZE_ON_BUILD = "maddi.autoAnalyzeOnBuild";
@@ -59,9 +60,19 @@ public final class MaddiPreferences {
         return fallback == null ? null : MaddiJdks.home(fallback);
     }
 
-    /** The daemon {@code installDist} directory (contains {@code bin/} and {@code lib/}). */
+    /** The daemon {@code installDist} directory to use before all else; empty: none. */
     public static String daemonInstall() {
-        return resolve(DAEMON_INSTALL, "maddi.daemon.install", "MADDI_DAEMON_INSTALL");
+        return store().getString(DAEMON_INSTALL).trim();
+    }
+
+    /** The maddi version to run, downloaded ({@link MaddiDaemonInstall}); empty: the one bundled in the plugin. */
+    public static String daemonVersion() {
+        return store().getString(DAEMON_VERSION).trim();
+    }
+
+    /** Where a dev launch has the daemon it runs in place of the bundled one, or null. */
+    static String devDaemonInstall() {
+        return firstSet(System.getProperty("maddi.daemon.install"), System.getenv("MADDI_DAEMON_INSTALL"));
     }
 
     public static int daemonXmxMb() {
@@ -142,10 +153,14 @@ public final class MaddiPreferences {
     }
 
     private static String resolve(String prefKey, String systemProperty, String envVar) {
-        String v = store().getString(prefKey);
-        if (isBlank(v)) v = System.getProperty(systemProperty);
-        if (isBlank(v)) v = System.getenv(envVar);
-        return isBlank(v) ? null : v.trim();
+        return firstSet(store().getString(prefKey), System.getProperty(systemProperty), System.getenv(envVar));
+    }
+
+    private static String firstSet(String... values) {
+        for (String v : values) {
+            if (!isBlank(v)) return v.trim();
+        }
+        return null;
     }
 
     private static boolean isBlank(String s) {
