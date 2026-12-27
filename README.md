@@ -135,7 +135,7 @@ Claude Desktop, `maddi-mcp-<version>.mcpb` on the same release is the server as 
 | `library_annotations` | what the last run knows of JDK and library types |
 
 A Gradle or Maven build needs no maddi plugin: given its directory, the server compiles every Java source set with
-javac's arguments logged (Gradle: an init script and `--debug`, with the build's own wrapper; Maven:
+javac's arguments logged (Gradle: an init script, `--debug` and `--continue`, with the build's own wrapper; Maven:
 `clean compile test-compile -X --fail-at-end`, with `mvnw` when there is one) and turns that log into the configuration, as the
 CLI's `--compile-log` does, with the build files hashed at that moment. `buildJdk` names the JDK the build runs on,
 when the default one is newer than the build's Gradle or Maven supports (Gradle then fails as soon as an edited
