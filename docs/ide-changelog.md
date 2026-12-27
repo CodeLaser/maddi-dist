@@ -10,6 +10,9 @@ section in plain bullets: `- ` items, with `**bold**` and `` `code` `` as the on
   `@ExternalEffects` with the kinds, its callers too. Before, `File.delete()` showed only `@NotModified`.
   The tooltip or hover says why: the chain of calls down to the library method that has the effect.
 - **`@Nullable(onlyIfNull=0)`**: a method that returns `null` only when an argument is `null` says which argument.
+- **Another maddi version (IntelliJ)**: the settings page can run another release of the analyzer than the one bundled
+  with the plugin, such as the one the project's build uses. "Find Versions" lists them; the chosen one is downloaded
+  and tried when you apply. The first version to download is 0.9.8.
 - Eclipse: analysing one project keeps the markers, hints and findings of the other projects in the workspace, and only
   the files whose markers changed are updated.
 

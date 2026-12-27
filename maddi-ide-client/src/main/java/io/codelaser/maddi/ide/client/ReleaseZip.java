@@ -58,7 +58,11 @@ final class ReleaseZip {
     }
 
     static URI uri(String name, String version) {
-        return URI.create(RELEASE_BASE + "/v" + version + "/" + name + "-" + version + ".zip");
+        return uri(RELEASE_BASE, name, version);
+    }
+
+    static URI uri(String base, String name, String version) {
+        return URI.create(base + "/v" + version + "/" + name + "-" + version + ".zip");
     }
 
     /**
@@ -132,7 +136,7 @@ final class ReleaseZip {
         return hex;
     }
 
-    private static InputStream open(URI uri) throws IOException {
+    static InputStream open(URI uri) throws IOException {
         URLConnection connection = uri.toURL().openConnection();
         connection.setConnectTimeout(30_000);
         connection.setReadTimeout(60_000);

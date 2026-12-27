@@ -41,10 +41,12 @@ public class MaddiKotlinFrontEndTest {
 
     @Test
     public void aDirectoryWithoutTheFrontEndJarIsAProblem(@TempDir Path dir) throws Exception {
-        assertTrue(MaddiKotlinFrontEnd.problemWith(dir.resolve("missing")).contains("not a directory"));
+        assertTrue(MaddiKotlinFrontEnd.problemWith(dir.resolve("missing"), null).contains("not a directory"));
         Files.createFile(dir.resolve("kotlin-compiler-2.4.0.jar"));
-        assertTrue(MaddiKotlinFrontEnd.problemWith(dir).contains("maddi-kotlin-k2"));
+        assertTrue(MaddiKotlinFrontEnd.problemWith(dir, null).contains("maddi-kotlin-k2"));
         Files.createFile(dir.resolve("maddi-kotlin-k2-0.9.6.jar"));
-        assertNull(MaddiKotlinFrontEnd.problemWith(dir));
+        assertNull(MaddiKotlinFrontEnd.problemWith(dir, null));
+        // another version's jars: the daemon and its front end share classes
+        assertTrue(MaddiKotlinFrontEnd.problemWith(dir, "0.0.1").contains("needs its own"));
     }
 }

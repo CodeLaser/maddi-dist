@@ -139,8 +139,7 @@ public final class MaddiDaemonProcess implements Closeable {
             throw new IOException("the maddi daemon at " + installDir + " (maddi "
                                   + ack.path("maddiVersion").asText("unknown") + ") speaks protocol " + spoken
                                   + ", this plugin speaks " + PROTOCOL_VERSION
-                                  + ": use the daemon of the plugin's own release (clear the daemon install override)"
-                                  + " or a plugin of the daemon's");
+                                  + ": use the daemon bundled with the plugin, or a plugin of the daemon's release");
         }
     }
 

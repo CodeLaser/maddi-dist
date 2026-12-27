@@ -38,8 +38,10 @@ public final class MaddiSettings implements PersistentStateComponent<MaddiSettin
     public static final class State {
         /** Home of a JDK 25+ to run the daemon on and to analyze against. Empty: the default JDK (MaddiJdks). */
         public String jdkHome = "";
-        /** Override for the daemon distribution dir; empty = use the copy bundled in the plugin. */
+        /** Override for the daemon distribution dir, before {@link #daemonVersion}; empty = none. */
         public String daemonInstallDir = "";
+        /** The maddi version to run, downloaded (MaddiDaemonVersions); empty = the one bundled in the plugin. */
+        public String daemonVersion = "";
         /** Max heap for the daemon JVM, in MB. */
         public int daemonXmxMb = 4096;
         public boolean autoAnalyzeOnBuild = true;

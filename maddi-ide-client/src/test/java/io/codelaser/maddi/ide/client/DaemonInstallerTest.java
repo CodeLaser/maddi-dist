@@ -107,6 +107,55 @@ public class DaemonInstallerTest {
         assertEquals(List.of(), files(tmp.resolve("cache")));
     }
 
+    private static String release(String version, boolean prerelease, String... assets) {
+        return "{\"tag_name\":\"v" + version + "\",\"draft\":false,\"prerelease\":" + prerelease + ",\"assets\":["
+               + String.join(",", Stream.of(assets).map(a -> "{\"name\":\"" + a + "\"}").toList()) + "]}";
+    }
+
+    @Test
+    public void availableAndInstalledFromALocalCopy(@TempDir Path tmp) throws Exception {
+        Path releases = Files.createDirectories(tmp.resolve("the releases")); // a space, as in a user's name
+        DaemonInstaller installer = new DaemonInstaller(tmp.resolve("cache"), releases);
+        IOException noList = assertThrows(IOException.class, installer::available);
+        assertTrue(noList.getMessage().contains("cannot read the list of maddi releases"), noList.getMessage());
+
+        Files.writeString(releases.resolve("releases.json"), "[" + String.join(",",
+                release("0.9.9", false, "maddi-daemon-0.9.9.zip", "maddi-daemon-0.9.9.zip.sha256"),
+                release("0.9.10", false, "maddi-daemon-0.9.10.zip", "maddi-daemon-0.9.10.zip.sha256"),
+                release("0.9.11", true, "maddi-daemon-0.9.11.zip", "maddi-daemon-0.9.11.zip.sha256"),
+                release("0.9.12", false, "maddi-daemon-0.9.12.zip"), // no checksum
+                release("0.9.7", false, "maddi-0.9.7.zip", "maddi-0.9.7.zip.sha256")) + "]");
+        assertEquals(List.of("0.9.10", "0.9.9"), installer.available());
+
+        complete(Files.createDirectories(releases.resolve("v0.9.9")).resolve("maddi-daemon-0.9.9.zip"));
+        assertEquals(installer.installed("0.9.9"), null);
+        assertEquals(installer.install("0.9.9", null), installer.installed("0.9.9"));
+    }
+
+    @Test
+    public void choice(@TempDir Path tmp) throws Exception {
+        DaemonInstaller installer = new DaemonInstaller(tmp.resolve("cache"));
+        Path bundled = Files.createDirectories(tmp.resolve("bundled"));
+        Files.createFile(Files.createDirectories(bundled.resolve("lib")).resolve("maddi-ide-daemon-0.9.8.jar"));
+        DaemonChoice own = DaemonChoice.of("", " ", bundled, installer);
+        assertEquals(new DaemonChoice(bundled, DaemonChoice.Source.BUNDLED, "0.9.8", null), own);
+
+        // never another daemon in its place
+        DaemonChoice missing = DaemonChoice.of(null, "0.9.9", bundled, installer);
+        assertEquals(DaemonChoice.Source.CHOSEN, missing.source());
+        assertTrue(missing.problem().contains("0.9.9"), missing.problem());
+
+        Path home = installer.install("0.9.9", complete(tmp.resolve("d.zip")).toUri(), null);
+        assertEquals(new DaemonChoice(home, DaemonChoice.Source.CHOSEN, "0.9.9", null),
+                DaemonChoice.of("", "0.9.9", bundled, installer));
+
+        DaemonChoice override = DaemonChoice.of(tmp.toString(), "0.9.9", bundled, installer);
+        assertEquals(DaemonChoice.Source.OVERRIDE, override.source());
+        assertTrue(override.problem().contains("holds no maddi daemon"), override.problem());
+        Files.createDirectories(tmp.resolve("bin"));
+        assertNull(DaemonChoice.of(tmp.toString(), "0.9.9", bundled, installer).problem());
+    }
+
     @Test
     public void releaseUrl() {
         assertEquals("https://github.com/CodeLaser/maddi/releases/download/v1.0.0/maddi-daemon-1.0.0.zip",
@@ -121,6 +170,8 @@ public class DaemonInstallerTest {
         publishChecksum(zip);
         Path home = new DaemonInstaller(tmp.resolve("cache")).install("0", zip.toUri(), null);
         assertTrue(files(home).containsAll(List.of("LICENSE", "NOTICE", "THIRD-PARTY.txt")), files(home)::toString);
+        assertEquals(built.getFileName().toString(), "maddi-daemon-" + DaemonInstaller.versionOf(home) + ".zip");
+        DaemonInstaller.tryOut(home, Path.of(System.getProperty("maddi.test.jdkHome")), tmp.resolve("try.log"));
         try (MaddiDaemonProcess daemon = new MaddiDaemonProcess()) {
             daemon.ensureStarted(home, Path.of(System.getProperty("maddi.test.jdkHome")), 0, null, List.of(),
                     tmp.resolve("daemon.log"));

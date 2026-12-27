@@ -22,9 +22,8 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
-import java.util.concurrent.atomic.AtomicBoolean;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.stream.Stream;
 
 import org.jetbrains.annotations.NotNull;
@@ -42,6 +41,7 @@ import com.intellij.openapi.progress.Task;
 import com.intellij.openapi.project.Project;
 
 import io.codelaser.maddi.ide.client.AnalysisModel;
+import io.codelaser.maddi.ide.client.DaemonInstaller;
 import io.codelaser.maddi.ide.client.KotlinFrontEndInstaller;
 import io.codelaser.maddi.ide.plugin.settings.MaddiSettings;
 
@@ -54,10 +54,12 @@ import io.codelaser.maddi.ide.plugin.settings.MaddiSettings;
  */
 final class MaddiKotlinFrontEnd {
     private static final Logger LOG = Logger.getInstance(MaddiKotlinFrontEnd.class);
-    private static final Pattern DAEMON_JAR = Pattern.compile("maddi-ide-daemon-(.+)\\.jar");
 
-    /** Offered at most once per IDE session: a declined balloon that comes back on every build is nagging. */
-    private static final AtomicBoolean OFFERED = new AtomicBoolean();
+    /**
+     * The daemon versions it was offered for: at most once each per IDE session, as a declined balloon that comes back
+     * on every build is nagging, but another maddi version needs a front end of its own.
+     */
+    private static final Set<String> OFFERED = ConcurrentHashMap.newKeySet();
 
     /** The source roots last walked and found to hold no Kotlin. */
     private static volatile List<String> lastKotlinFree = List.of();
@@ -96,14 +98,19 @@ final class MaddiKotlinFrontEnd {
 
     /**
      * Why a set Kotlin front end directory cannot work, or null when it looks right: it must hold the front end's
-     * own {@code maddi-kotlin-k2-*.jar}, as a maddi-kotlin distribution's {@code lib-k2} does.
+     * own {@code maddi-kotlin-k2-*.jar}, as a maddi-kotlin distribution's {@code lib-k2} does, and of the daemon's
+     * version ({@code null}: unknown, not checked).
      */
-    static @Nullable String problemWith(Path home) {
+    static @Nullable String problemWith(Path home, @Nullable String daemonVersion) {
         if (!Files.isDirectory(home)) return home + " is not a directory";
         try (Stream<Path> files = Files.list(home)) {
-            if (files.anyMatch(f -> f.getFileName().toString().startsWith(KotlinFrontEndInstaller.FRONT_END_JAR_PREFIX)
-                                    && f.getFileName().toString().endsWith(".jar"))) {
-                return null;
+            String jar = files.map(f -> f.getFileName().toString())
+                    .filter(n -> n.startsWith(KotlinFrontEndInstaller.FRONT_END_JAR_PREFIX) && n.endsWith(".jar"))
+                    .findFirst().orElse(null);
+            if (jar != null) {
+                String expected = KotlinFrontEndInstaller.FRONT_END_JAR_PREFIX + "-" + daemonVersion + ".jar";
+                return daemonVersion == null || jar.equals(expected) ? null
+                        : home + " holds " + jar + ", and maddi " + daemonVersion + " needs its own, " + expected;
             }
         } catch (IOException e) {
             return home + " cannot be read: " + e.getMessage();
@@ -116,15 +123,7 @@ final class MaddiKotlinFrontEnd {
      * match the daemon, not the plugin: the install directory can be overridden to a different build.
      */
     static @Nullable String daemonVersion(Path installDir) {
-        try (Stream<Path> jars = Files.list(installDir.resolve("lib"))) {
-            return jars.map(p -> DAEMON_JAR.matcher(p.getFileName().toString()))
-                    .filter(Matcher::matches)
-                    .map(m -> m.group(1))
-                    .findFirst()
-                    .orElse(null);
-        } catch (IOException e) {
-            return null;
-        }
+        return DaemonInstaller.versionOf(installDir);
     }
 
     /**
@@ -134,7 +133,8 @@ final class MaddiKotlinFrontEnd {
     static void offerIfNeeded(Project project, AnalysisModel.AnalyzeConfig config, Path daemonInstallDir,
                               Runnable afterInstall) {
         MaddiSettings.State settings = MaddiSettings.getInstance().getState();
-        if (!settings.offerKotlinDownload || OFFERED.get()) return;
+        String version = daemonVersion(daemonInstallDir);
+        if (!settings.offerKotlinDownload || version != null && OFFERED.contains(version)) return;
         List<String> directories = config.moduleSourceSets() == null ? List.of() : config.moduleSourceSets().stream()
                 .flatMap(set -> set.sourceDirectories().stream()).toList();
         // a Java project's tree is walked once per change of its source roots, not after every build
@@ -143,12 +143,11 @@ final class MaddiKotlinFrontEnd {
             lastKotlinFree = directories;
             return;
         }
-        String version = daemonVersion(daemonInstallDir);
         if (version == null) {
             LOG.info("maddi: Kotlin sources found, but the daemon's version is unknown; not offering a download");
             return;
         }
-        if (!OFFERED.compareAndSet(false, true)) return;
+        if (!OFFERED.add(version)) return;
 
         Notification notification = NotificationGroupManager.getInstance().getNotificationGroup("maddi")
                 .createNotification("maddi",

@@ -17,6 +17,13 @@
 
 package io.codelaser.maddi.ide.plugin.settings;
 
+import java.awt.BorderLayout;
+import java.io.IOException;
+import java.util.ArrayList;
+import java.util.List;
+
+import javax.swing.DefaultComboBoxModel;
+import javax.swing.JButton;
 import javax.swing.JComponent;
 import javax.swing.JPanel;
 
@@ -26,6 +33,8 @@ import org.jetbrains.annotations.Nullable;
 import com.intellij.openapi.fileChooser.FileChooserDescriptorFactory;
 import com.intellij.openapi.options.Configurable;
 import com.intellij.openapi.options.ConfigurationException;
+import com.intellij.openapi.progress.ProcessCanceledException;
+import com.intellij.openapi.progress.ProgressManager;
 import com.intellij.openapi.project.Project;
 import com.intellij.openapi.project.ProjectManager;
 import com.intellij.openapi.projectRoots.JavaSdk;
@@ -35,14 +44,26 @@ import com.intellij.openapi.roots.ui.configuration.SdkComboBoxModel;
 import com.intellij.openapi.roots.ui.configuration.SdkListItem;
 import com.intellij.openapi.roots.ui.configuration.projectRoot.ProjectSdksModel;
 import com.intellij.openapi.ui.ComboBox;
+import com.intellij.openapi.ui.Messages;
 import com.intellij.openapi.ui.TextFieldWithBrowseButton;
 import com.intellij.ui.JBIntSpinner;
 import com.intellij.ui.components.JBCheckBox;
 import com.intellij.util.ui.FormBuilder;
+import com.intellij.util.ui.JBUI;
 import java.util.Objects;
+
+import io.codelaser.maddi.ide.client.DaemonInstaller;
 
 /** Settings → Tools → maddi. Configures the maddi JDK (25+), the daemon, and the display surfaces. */
 public class MaddiConfigurable implements Configurable {
+
+    /** A maddi version in the list; the empty one is the plugin's own. */
+    record VersionItem(String version, String label) {
+        @Override
+        public String toString() {
+            return label;
+        }
+    }
 
     // the JDK chooser of Project Structure: the IDE's registered JDKs (25+ only), plus Add / Download JDK
     private ProjectSdksModel sdksModel;
@@ -51,6 +72,9 @@ public class MaddiConfigurable implements Configurable {
     // a reference item, so that it is kept unless the user picks another
     private SdkListItem unregisteredItem;
     private String unregisteredHome;
+    private ComboBox<VersionItem> daemonVersion;
+    // what GitHub offered when last asked; empty until the user asks
+    private List<String> availableVersions = List.of();
     private TextFieldWithBrowseButton daemonInstallField;
     private TextFieldWithBrowseButton kotlinFrontEndField;
     private JBCheckBox offerKotlinDownload;
@@ -77,6 +101,13 @@ public class MaddiConfigurable implements Configurable {
         jdkCombo = new SdkComboBox(SdkComboBoxModel.createJdkComboBoxModel(project, sdksModel,
                 type -> type instanceof JavaSdk, type -> type instanceof JavaSdk, MaddiJdks::suitable));
 
+        daemonVersion = new ComboBox<>();
+        JButton findVersions = new JButton("Find Versions");
+        findVersions.addActionListener(e -> findVersions());
+        JPanel versionPanel = new JPanel(new BorderLayout(JBUI.scale(6), 0));
+        versionPanel.add(daemonVersion, BorderLayout.CENTER);
+        versionPanel.add(findVersions, BorderLayout.EAST);
+
         daemonInstallField = new TextFieldWithBrowseButton();
         daemonInstallField.addBrowseFolderListener(null,
                 FileChooserDescriptorFactory.createSingleFolderDescriptor()
@@ -101,7 +132,11 @@ public class MaddiConfigurable implements Configurable {
                 .addLabeledComponent("maddi JDK (25+):", jdkCombo, 1, false)
                 .addTooltip("maddi runs on this JDK and reads java.base from it. NOT the analyzed project's SDK."
                         + " None listed? Add or download one from the list.")
+                .addLabeledComponent("maddi version:", versionPanel, 1, false)
+                .addTooltip("The analyzer to run: the one bundled with the plugin, or another release, downloaded"
+                        + " (about 20 MB) when you apply. Another version can give other results for the same code.")
                 .addLabeledComponent("Daemon install override:", daemonInstallField, 1, false)
+                .addTooltip("A daemon distribution's directory, used instead of the version above.")
                 .addLabeledComponent("Daemon max heap (MB):", xmxSpinner, 1, false)
                 .addLabeledComponent("Kotlin front end override:", kotlinFrontEndField, 1, false)
                 .addTooltip("The lib-k2 directory of a maddi-kotlin distribution of the daemon's version. Empty:"
@@ -132,6 +167,7 @@ public class MaddiConfigurable implements Configurable {
         MaddiSettings.State s = state();
         return !selectedJdkHome().equals(nullToEmpty(s.jdkHome))
                 || sdksModel.isModified()
+                || !selectedVersion().equals(nullToEmpty(s.daemonVersion))
                 || !daemonInstallField.getText().equals(nullToEmpty(s.daemonInstallDir))
                 || xmxSpinner.getNumber() != s.daemonXmxMb
                 || !kotlinFrontEndField.getText().equals(nullToEmpty(s.kotlinFrontEndDir))
@@ -151,6 +187,12 @@ public class MaddiConfigurable implements Configurable {
         if (sdksModel.isModified()) sdksModel.apply();
         MaddiSettings.State s = state();
         s.jdkHome = selectedJdkHome();
+        String version = selectedVersion();
+        if (!version.equals(nullToEmpty(s.daemonVersion))) {
+            if (!version.isEmpty()) prepare(version, MaddiJdks.effectiveHome(s)); // or refuse: nothing below is stored
+            s.daemonVersion = version;
+            fillVersions(version); // it is installed now
+        }
         s.daemonInstallDir = daemonInstallField.getText().trim();
         s.daemonXmxMb = xmxSpinner.getNumber();
         s.kotlinFrontEndDir = kotlinFrontEndField.getText().trim();
@@ -168,6 +210,7 @@ public class MaddiConfigurable implements Configurable {
     public void reset() {
         MaddiSettings.State s = state();
         resetJdk(nullToEmpty(s.jdkHome).trim());
+        fillVersions(nullToEmpty(s.daemonVersion));
         daemonInstallField.setText(nullToEmpty(s.daemonInstallDir));
         xmxSpinner.setNumber(s.daemonXmxMb);
         kotlinFrontEndField.setText(nullToEmpty(s.kotlinFrontEndDir));
@@ -200,6 +243,78 @@ public class MaddiConfigurable implements Configurable {
         }
     }
 
+    /** The bundled version, the installed ones and those GitHub offered, newest first, with {@code selected} selected. */
+    private void fillVersions(String selected) {
+        String bundled = DaemonInstaller.versionOf(MaddiDaemonVersions.bundled());
+        List<String> installed = MaddiDaemonVersions.installer().installedVersions();
+        List<String> versions = new ArrayList<>(installed);
+        versions.addAll(availableVersions);
+        if (!selected.isEmpty()) versions.add(selected); // also when it is gone: the user is to see what is set
+        versions.sort(DaemonInstaller.VERSIONS.reversed());
+
+        DefaultComboBoxModel<VersionItem> model = new DefaultComboBoxModel<>();
+        model.addElement(new VersionItem("", "Bundled" + (bundled == null ? "" : " (" + bundled + ")")));
+        for (String version : versions.stream().distinct().toList()) {
+            // the plugin's own release is the bundled one
+            if (version.equals(bundled) && !version.equals(selected)) continue;
+            String state = installed.contains(version) ? "installed"
+                    : availableVersions.contains(version) ? "to download" : "not installed";
+            VersionItem item = new VersionItem(version, version + " (" + state + ")");
+            model.addElement(item);
+            if (version.equals(selected)) model.setSelectedItem(item);
+        }
+        daemonVersion.setModel(model);
+    }
+
+    private String selectedVersion() {
+        return daemonVersion.getSelectedItem() instanceof VersionItem item ? item.version() : "";
+    }
+
+    /** Ask GitHub which versions there are: on the button only, as the settings page is otherwise offline. */
+    private void findVersions() {
+        try {
+            offer(ProgressManager.getInstance().<List<String>, IOException>runProcessWithProgressSynchronously(
+                    () -> MaddiDaemonVersions.installer().available(), "Finding maddi Versions", true, null));
+            if (versions().size() == 1) {
+                Messages.showInfoMessage(daemonVersion, "There is no other version to download.", "maddi Versions");
+            }
+        } catch (ProcessCanceledException e) {
+            // the list stays as it was
+        } catch (IOException e) {
+            Messages.showErrorDialog(daemonVersion, e.getMessage(), "Could Not Find maddi Versions");
+        }
+    }
+
+    /** For the tests: the list as shown, and a choice in it. */
+    List<VersionItem> versions() {
+        List<VersionItem> items = new ArrayList<>();
+        for (int i = 0; i < daemonVersion.getItemCount(); i++) items.add(daemonVersion.getItemAt(i));
+        return items;
+    }
+
+    void select(String version) {
+        daemonVersion.setSelectedItem(versions().stream().filter(i -> i.version().equals(version)).findFirst().orElseThrow());
+    }
+
+    void offer(List<String> versions) {
+        availableVersions = versions;
+        fillVersions(selectedVersion());
+    }
+
+    /** Download the version and start it once; the page then refuses a version that does not run. */
+    private static void prepare(String version, String jdkHome) throws ConfigurationException {
+        try {
+            ProgressManager.getInstance().<Void, IOException>runProcessWithProgressSynchronously(() -> {
+                MaddiDaemonVersions.prepare(version, jdkHome, ProgressManager.getInstance().getProgressIndicator());
+                return null;
+            }, "Installing maddi " + version, true, null);
+        } catch (ProcessCanceledException e) {
+            throw new ConfigurationException("Installing maddi " + version + " was cancelled.");
+        } catch (IOException e) {
+            throw new ConfigurationException("maddi " + version + " cannot be used: " + e.getMessage());
+        }
+    }
+
     private String selectedJdkHome() {
         if (unregisteredItem != null && jdkCombo.getSelectedItem() == unregisteredItem) return unregisteredHome;
         Sdk sdk = jdkCombo.getSelectedSdk();
@@ -211,6 +326,7 @@ public class MaddiConfigurable implements Configurable {
         if (sdksModel != null) sdksModel.disposeUIResources();
         sdksModel = null;
         jdkCombo = null;
+        daemonVersion = null;
     }
 
     private static MaddiSettings.State state() {

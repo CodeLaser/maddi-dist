@@ -18,13 +18,11 @@
 package io.codelaser.maddi.ide.plugin.analysis;
 
 import java.net.URI;
-import java.net.URISyntaxException;
-import java.nio.file.Files;
 import java.nio.file.Path;
-import java.security.CodeSource;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
@@ -39,6 +37,7 @@ import org.jetbrains.annotations.Nullable;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.intellij.codeInsight.daemon.DaemonCodeAnalyzer;
 import com.intellij.codeInsight.hints.declarative.impl.DeclarativeInlayHintsPassFactory;
+import com.intellij.notification.Notification;
 import com.intellij.notification.NotificationAction;
 import com.intellij.notification.NotificationGroupManager;
 import com.intellij.notification.NotificationType;
@@ -65,8 +64,10 @@ import com.intellij.psi.PsiFile;
 import com.intellij.psi.PsiJavaFile;
 
 import io.codelaser.maddi.ide.client.AnalysisModel;
+import io.codelaser.maddi.ide.client.DaemonChoice;
 import io.codelaser.maddi.ide.client.MaddiDaemonProcess;
 import io.codelaser.maddi.ide.plugin.settings.MaddiConfigurable;
+import io.codelaser.maddi.ide.plugin.settings.MaddiDaemonVersions;
 import io.codelaser.maddi.ide.plugin.settings.MaddiJdks;
 import io.codelaser.maddi.ide.plugin.settings.MaddiSettings;
 import io.codelaser.maddi.ide.plugin.ui.MaddiFindingAnchors;
@@ -104,6 +105,9 @@ public final class MaddiAnalysisService implements Disposable {
     private volatile AnalysisModel.Result latest;
     private volatile String daemonInstall = "";
     private volatile String daemonBuild = "unknown";
+    private volatile String daemonVersion = "unknown";
+    // the daemon the last run asked for; null before the first
+    private volatile DaemonChoice chosenDaemon;
     // keyed by absolute source-file path (scheme stripped), so VirtualFile.getPath() lookups match
     private volatile Map<String, List<AnalysisModel.Finding>> findingsByPath = Map.of();
     private volatile Map<String, List<AnalysisModel.ElementAnnotation>> annotationsByPath = Map.of();
@@ -212,23 +216,23 @@ public final class MaddiAnalysisService implements Disposable {
         }
         indicator.setText("maddi: starting daemon");
         Path logFile = daemonLogFile();
-        Path installDir = resolveInstallDir(settings);
-        if (!installDir.equals(bundledDaemonDir()) && !Files.isDirectory(installDir.resolve("bin"))) {
-            // an override left over from a development setup: say which setting to clear, not "launcher not found"
-            publishFailure("configuration", "the daemon install override names " + installDir
-                                            + ", which holds no maddi daemon");
-            notifyFailure("The daemon install override in Settings → Tools → maddi names " + installDir
-                          + ", which holds no maddi daemon. Clear it to use the daemon bundled with the plugin.");
+        DaemonChoice choice = MaddiDaemonVersions.choice(settings);
+        chosenDaemon = choice;
+        Path installDir = choice.installDir();
+        if (choice.problem() != null) {
+            // say which setting to change, not "launcher not found"
+            publishFailure("configuration", choice.problem());
+            notifyFailure(choice.problem().substring(0, 1).toUpperCase(Locale.ROOT) + choice.problem().substring(1) + ".");
             return;
         }
         // null: no Kotlin front end yet; the daemon then analyses the Java half and names the skipped Kotlin
         Path kotlinFrontEnd = MaddiKotlinFrontEnd.home(settings, installDir);
         String kotlinProblem = kotlinFrontEnd == null || settings.kotlinFrontEndDir == null
-                               || settings.kotlinFrontEndDir.isBlank() ? null : MaddiKotlinFrontEnd.problemWith(kotlinFrontEnd);
+                               || settings.kotlinFrontEndDir.isBlank() ? null : MaddiKotlinFrontEnd.problemWith(kotlinFrontEnd, choice.version());
         if (kotlinProblem != null) {
             // said here, where the setting is, before the daemon's own account of the skipped Kotlin sources
-            notifyUser("The Kotlin front end override in Settings → Tools → maddi does not work: " + kotlinProblem
-                       + ". Kotlin sources are not analysed until it names a directory of the K2 jars.",
+            notifyUser("Check the Kotlin front end override in Settings → Tools → maddi: " + kotlinProblem
+                       + ". Kotlin sources may not be analysed until it names a directory of the daemon's K2 jars.",
                     NotificationType.WARNING);
         }
         // a change of the incremental setting relaunches the daemon, as the heap does: the switch is a JVM property
@@ -236,10 +240,11 @@ public final class MaddiAnalysisService implements Disposable {
                 MaddiDaemonProcess.incrementalJvmArgs(settings.incrementalReanalysis), logFile);
         // WHICH daemon answered, in idea.log: the bundled one is a build, not a version, and a stale bundle
         // presents as an analyzer regression (2026-08-24). The stamp is the source state; see DaemonMain.
-        LOG.info("maddi daemon: install=" + installDir + ", build=" + daemon.buildStamp()
+        LOG.info("maddi daemon: " + choice.source() + ", version=" + choice.version() + ", install=" + installDir + ", build=" + daemon.buildStamp()
                  + ", kotlin=" + (kotlinFrontEnd == null ? "none" : kotlinFrontEnd));
         this.daemonInstall = installDir.toString();
         this.daemonBuild = daemon.buildStamp();
+        this.daemonVersion = choice.version() == null ? "unknown" : choice.version();
 
         indicator.setText("maddi: building configuration");
         String resolvedJdkHome = jdkHome;
@@ -469,6 +474,11 @@ public final class MaddiAnalysisService implements Disposable {
         return daemonBuild;
     }
 
+    /** The maddi version of the daemon of the last (or current) run. */
+    public String daemonVersion() {
+        return daemonVersion;
+    }
+
     /**
      * Stop the daemon; the next analysis launches a fresh one. This is the fast loop: point the daemon install
      * directory at {@code maddi-ide-daemon/build/install/maddi-ide-daemon}, run {@code installDist}, restart
@@ -527,42 +537,6 @@ public final class MaddiAnalysisService implements Disposable {
         publishRun(l -> l.runFailed(kind, message == null ? "" : message));
     }
 
-    private Path resolveInstallDir(MaddiSettings.State settings) {
-        if (settings.daemonInstallDir != null && !settings.daemonInstallDir.isBlank()) {
-            return Path.of(settings.daemonInstallDir);
-        }
-        String dev = System.getProperty("maddi.daemon.install", ""); // dev fallback (runIde)
-        if (!dev.isBlank()) return Path.of(dev);
-        return bundledDaemonDir();
-    }
-
-    /**
-     * Where the daemon bundled inside this plugin lives, {@code <plugin>/daemon} (M4 packaging).
-     * <p>
-     * ⛔ DELIBERATELY NO PLATFORM API. The obvious calls — {@code PluginManagerCore.getPlugin(PluginId)},
-     * {@code PluginManager.getPluginByClass} and in fact every descriptor lookup on {@code PluginManager} —
-     * are all {@code @ApiStatus.Internal} as of 2026.2, and the plugin verifier reports each one; the
-     * Marketplace approval guidelines say a plugin may not violate internal APIs. Our own class file is
-     * loaded from {@code <plugin>/lib/maddi-intellij-<version>.jar}, so the plugin directory is two levels
-     * up, and reading that is plain JDK.
-     * <p>
-     * The fallback covers a null code source (possible under a different class loader): the plugin
-     * directory name is fixed by {@code intellijPlatform.projectName = "maddi"} in the build.
-     */
-    private static Path bundledDaemonDir() {
-        try {
-            CodeSource codeSource = MaddiAnalysisService.class.getProtectionDomain().getCodeSource();
-            if (codeSource != null && codeSource.getLocation() != null) {
-                Path jar = Path.of(codeSource.getLocation().toURI());
-                Path lib = jar.getParent();
-                if (lib != null && lib.getParent() != null) return lib.getParent().resolve("daemon");
-            }
-        } catch (URISyntaxException | IllegalArgumentException e) {
-            LOG.warn("maddi: cannot read own code source, falling back to the plugins path", e);
-        }
-        return Path.of(PathManager.getPluginsPath(), "maddi", "daemon");
-    }
-
     /** maddi returns {@code file:///abs/File.java}; index/query by the bare path so VirtualFile paths match. */
     private static String pathOf(String uri) {
         if (uri == null) return null;
@@ -581,9 +555,18 @@ public final class MaddiAnalysisService implements Disposable {
 
     /** An error balloon that offers the daemon's output, where the reason a run failed usually is. */
     private void notifyFailure(String content) {
-        NotificationGroupManager.getInstance()
+        Notification notification = NotificationGroupManager.getInstance()
                 .getNotificationGroup(NOTIFICATION_GROUP)
-                .createNotification("maddi", content, NotificationType.ERROR)
+                .createNotification("maddi", content, NotificationType.ERROR);
+        DaemonChoice choice = chosenDaemon;
+        if (choice != null && choice.source() == DaemonChoice.Source.CHOSEN) {
+            // the way back from a downloaded version that is gone, or fails: the user's to take, never automatic
+            notification.addAction(NotificationAction.createSimpleExpiring("Use the bundled maddi", () -> {
+                MaddiSettings.getInstance().getState().daemonVersion = "";
+                analyzeInBackground();
+            }));
+        }
+        notification
                 .addAction(NotificationAction.createSimple("Open settings", () ->
                         ShowSettingsUtil.getInstance().showSettingsDialog(project, MaddiConfigurable.class)))
                 .addAction(NotificationAction.createSimple("Open daemon log", () -> {

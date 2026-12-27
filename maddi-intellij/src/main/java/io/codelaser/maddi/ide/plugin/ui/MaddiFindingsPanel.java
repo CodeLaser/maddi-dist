@@ -267,7 +267,7 @@ public class MaddiFindingsPanel extends SimpleToolWindowPanel implements Disposa
         daemonLabel.setText(install.isEmpty()
                 ? "daemon: not started yet. It starts with the first analysis (Tools → Analyze with maddi); its output"
                   + " goes to " + MaddiAnalysisService.daemonLogFile()
-                : "daemon: build " + service.daemonBuild() + " at " + install);
+                : "daemon: maddi " + service.daemonVersion() + ", build " + service.daemonBuild() + " at " + install);
     }
 
     private void append(String line) {

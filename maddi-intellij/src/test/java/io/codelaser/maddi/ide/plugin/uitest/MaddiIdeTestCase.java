@@ -323,6 +323,7 @@ public abstract class MaddiIdeTestCase extends JavaCodeInsightFixtureTestCase {
         MaddiSettings.State c = new MaddiSettings.State();
         c.jdkHome = s.jdkHome;
         c.daemonInstallDir = s.daemonInstallDir;
+        c.daemonVersion = s.daemonVersion;
         c.daemonXmxMb = s.daemonXmxMb;
         c.autoAnalyzeOnBuild = s.autoAnalyzeOnBuild;
         c.showGuardFindings = s.showGuardFindings;

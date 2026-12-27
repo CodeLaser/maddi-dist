@@ -18,14 +18,22 @@
 package io.codelaser.maddi.ide.client;
 
 import java.io.IOException;
+import java.io.InputStream;
 import java.net.URI;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.function.LongConsumer;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import java.util.stream.Stream;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 
 /**
  * Downloads the maddi daemon of a release, so that a plugin need not carry the analyzer (CodeLaser/maddi-dist#8). The
@@ -45,11 +53,84 @@ public final class DaemonInstaller {
     // the texts we must hand on with the libraries
     private static final List<String> NOTICES = List.of("LICENSE", "NOTICE", "THIRD-PARTY.txt");
 
+    // GitHub's list of releases, newest first; a page holds up to 100
+    private static final URI RELEASES = URI.create("https://api.github.com/repos/CodeLaser/maddi/releases?per_page=100");
+    private static final Pattern DAEMON_JAR = Pattern.compile("maddi-ide-daemon-(.+)\\.jar");
+
     private final Path cacheRoot;
+    private final URI releases;
+    private final String downloadBase;
 
     /** @param cacheRoot a directory the installer owns; each version gets {@code daemon-<version>/} inside it */
     public DaemonInstaller(Path cacheRoot) {
+        this(cacheRoot, RELEASES, ReleaseZip.RELEASE_BASE);
+    }
+
+    /**
+     * On a local copy of the releases, to try a daemon before it is published: {@code releases.json}, in the form of
+     * GitHub's list of releases, and {@code v<version>/maddi-daemon-<version>.zip} with its checksum.
+     */
+    public DaemonInstaller(Path cacheRoot, Path localReleases) {
+        this(cacheRoot, localReleases.resolve("releases.json").toUri(), withoutTrailingSlash(localReleases.toUri()));
+    }
+
+    private DaemonInstaller(Path cacheRoot, URI releases, String downloadBase) {
         this.cacheRoot = cacheRoot;
+        this.releases = releases;
+        this.downloadBase = downloadBase;
+    }
+
+    private static String withoutTrailingSlash(URI uri) {
+        String s = uri.toString();
+        return s.endsWith("/") ? s.substring(0, s.length() - 1) : s;
+    }
+
+    /**
+     * The versions that can be downloaded, newest first: the published releases that hold a daemon zip and its
+     * checksum. Asks GitHub, so only on the user's request.
+     */
+    public List<String> available() throws IOException {
+        JsonNode list;
+        try (InputStream in = ReleaseZip.open(releases)) {
+            list = new ObjectMapper().readTree(in);
+        } catch (IOException e) {
+            throw new IOException("cannot read the list of maddi releases at " + releases + ": " + e, e);
+        }
+        List<String> versions = new ArrayList<>();
+        for (JsonNode release : list) {
+            String tag = release.path("tag_name").asText("");
+            if (!tag.matches("v[0-9][0-9A-Za-z.+-]*") || release.path("draft").asBoolean()
+                || release.path("prerelease").asBoolean()) continue;
+            String version = tag.substring(1);
+            Set<String> assets = new HashSet<>();
+            release.path("assets").forEach(asset -> assets.add(asset.path("name").asText()));
+            String zip = "maddi-daemon-" + version + ".zip";
+            if (assets.contains(zip) && assets.contains(zip + ".sha256")) versions.add(version);
+        }
+        versions.sort(VERSIONS.reversed());
+        return List.copyOf(versions);
+    }
+
+    /** The version of the daemon distribution in {@code installDir}, read off its own jar's name; {@code null}: none. */
+    public static String versionOf(Path installDir) {
+        try (Stream<Path> jars = Files.list(installDir.resolve("lib"))) {
+            return jars.map(p -> DAEMON_JAR.matcher(p.getFileName().toString()))
+                    .filter(Matcher::matches).map(m -> m.group(1)).findFirst().orElse(null);
+        } catch (IOException e) {
+            return null;
+        }
+    }
+
+    /**
+     * Start the daemon in {@code installDir} once, and stop it: whether it runs on this JDK and speaks this client's
+     * protocol, found out before the version is chosen rather than at the next analysis.
+     *
+     * @throws IOException with a message fit for the user, when it does not
+     */
+    public static void tryOut(Path installDir, Path jdkHome, Path logFile) throws IOException {
+        try (MaddiDaemonProcess process = new MaddiDaemonProcess()) {
+            process.ensureStarted(installDir, jdkHome, 0, null, List.of(), logFile);
+        }
     }
 
     /** The published daemon zip of a release; the first release that has one is 0.9.8. */
@@ -90,7 +171,7 @@ public final class DaemonInstaller {
     }
 
     /** By number, part by part: 0.9.10 comes after 0.9.9. */
-    static final Comparator<String> VERSIONS = (a, b) -> {
+    public static final Comparator<String> VERSIONS = (a, b) -> {
         String[] as = a.split("[.+-]");
         String[] bs = b.split("[.+-]");
         for (int i = 0; i < Math.min(as.length, bs.length); i++) {
@@ -103,7 +184,7 @@ public final class DaemonInstaller {
 
     /** Download and install the daemon of release {@code version}; see {@link #install(String, URI, LongConsumer)}. */
     public Path install(String version, LongConsumer bytesRead) throws IOException {
-        return install(version, releaseZip(version), bytesRead);
+        return install(version, ReleaseZip.uri(downloadBase, "maddi-daemon", version), bytesRead);
     }
 
     /**
