@@ -77,6 +77,23 @@ public class TestPerModuleConfiguration {
         return set.dependencies().stream().map(SourceSet::name).collect(Collectors.toSet());
     }
 
+    /** What the plugins send on Windows: Eclipse with \\, IntelliJ with /. The drive was read as a URI's scheme. */
+    @Test
+    public void testWindowsPaths() {
+        DaemonProtocol.ModuleSourceSet a = new DaemonProtocol.ModuleSourceSet(
+                "a/main", List.of("C:/First Last/a/src"), "C:\\First Last\\a\\bin",
+                false, 21, List.of(), List.of("C:\\First Last\\x.jar", "C:/libs/y.jar", "C:\\libs\\classes"));
+        InputConfiguration configuration = new InputConfigurationAssembler().build(new DaemonProtocol.AnalyzeConfig(
+                "/p", null, "UTF-8", List.of("java.base"), List.of(), List.of(), List.of(), false, false, List.of(a)));
+
+        SourceSet set = named(configuration, "a/main");
+        assertEquals("file:/C:/First%20Last/a/bin", set.uri().toString());
+        assertEquals(Set.of("x.jar=file:/C:/First%20Last/x.jar", "y.jar=file:/C:/libs/y.jar",
+                        "C:\\libs\\classes=file:/C:/libs/classes"),
+                set.dependencies().stream().filter(d -> d.uri().toString().startsWith("file:/C:/"))
+                        .map(d -> d.name() + "=" + d.uri()).collect(Collectors.toSet()));
+    }
+
     @Test
     public void testEachSetGetsOnlyItsOwnClassPath() {
         InputConfiguration configuration = new InputConfigurationAssembler().build(perModuleConfig());

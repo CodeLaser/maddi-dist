@@ -20,7 +20,6 @@ package io.codelaser.maddi.ide.plugin.ui;
 import java.awt.BorderLayout;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
-import java.net.URI;
 import java.time.LocalTime;
 import java.time.format.DateTimeFormatter;
 import java.util.LinkedHashMap;
@@ -59,6 +58,7 @@ import com.intellij.ui.treeStructure.Tree;
 import com.intellij.util.ui.JBUI;
 
 import io.codelaser.maddi.ide.client.AnalysisModel;
+import io.codelaser.maddi.ide.client.SourcePath;
 import io.codelaser.maddi.ide.plugin.analysis.MaddiAnalysisService;
 import io.codelaser.maddi.ide.plugin.analysis.MaddiResultListener;
 import io.codelaser.maddi.ide.plugin.analysis.MaddiRunListener;
@@ -288,7 +288,7 @@ public class MaddiFindingsPanel extends SimpleToolWindowPanel implements Disposa
         // group findings by file
         Map<String, DefaultMutableTreeNode> byFile = new LinkedHashMap<>();
         for (AnalysisModel.Finding f : result.findings()) {
-            String path = pathOf(f.uri());
+            String path = SourcePath.of(f.uri());
             String fileLabel = path == null ? "(no file)" : path.substring(path.lastIndexOf('/') + 1);
             DefaultMutableTreeNode fileNode = byFile.computeIfAbsent(fileLabel,
                     k -> new DefaultMutableTreeNode(new Row(k, null, null, null)));
@@ -309,7 +309,7 @@ public class MaddiFindingsPanel extends SimpleToolWindowPanel implements Disposa
         String label = "[" + f.severity() + "/" + f.category() + "] " + f.message();
         DefaultMutableTreeNode node = new DefaultMutableTreeNode(new Row(label, path, f.beginLine(), f.beginCol()));
         if (f.causes() != null) {
-            for (AnalysisModel.Finding cause : f.causes()) node.add(findingNode(cause, pathOf(cause.uri())));
+            for (AnalysisModel.Finding cause : f.causes()) node.add(findingNode(cause, SourcePath.of(cause.uri())));
         }
         return node;
     }
@@ -400,16 +400,6 @@ public class MaddiFindingsPanel extends SimpleToolWindowPanel implements Disposa
         if (vf == null) return;
         int col = row.col() == null ? 0 : Math.max(0, row.col() - 1);
         new OpenFileDescriptor(project, vf, Math.max(0, row.line() - 1), col).navigate(true);
-    }
-
-    private static String pathOf(String uri) {
-        if (uri == null) return null;
-        try {
-            URI parsed = URI.create(uri);
-            return parsed.getScheme() == null ? uri : parsed.getPath();
-        } catch (IllegalArgumentException e) {
-            return uri;
-        }
     }
 
     /** Visible for tests: the run log, as displayed. */

@@ -25,6 +25,7 @@ import java.util.Map;
 import java.util.TreeMap;
 
 import io.codelaser.maddi.ide.client.AnalysisModel;
+import io.codelaser.maddi.ide.client.SourcePath;
 import java.util.Objects;
 
 /**
@@ -272,7 +273,7 @@ public final class Verdicts {
     }
 
     private static String location(String uri, Integer line) {
-        String path = uri.startsWith("file:") ? uri.substring(uri.indexOf(':') + 1).replaceFirst("^//", "") : uri;
+        String path = SourcePath.of(uri);
         return line == null ? path : path + ":" + line;
     }
 

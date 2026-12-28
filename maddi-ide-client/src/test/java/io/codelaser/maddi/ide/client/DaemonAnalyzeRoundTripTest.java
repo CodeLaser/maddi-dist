@@ -27,6 +27,8 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 
+import javax.tools.ToolProvider;
+
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -39,6 +41,44 @@ import com.fasterxml.jackson.databind.JsonNode;
  * The e2immu annotations come from the daemon distribution's own {@code lib/} (its "hot class files").
  */
 public class DaemonAnalyzeRoundTripTest {
+
+    /** Two modules, as the plugins send them, below a directory with a space and a # in its name. */
+    @Test
+    public void modulesBelowAnAwkwardPath(@TempDir Path tempDir) throws Exception {
+        Path installDir = Path.of(System.getProperty("maddi.daemon.install"));
+        String jdkHome = System.getProperty("maddi.test.jdkHome", System.getProperty("java.home"));
+        Path projectDir = Files.createDirectories(tempDir.toRealPath().resolve("C# demo"));
+        Path a = Files.createDirectories(projectDir.resolve("a/src/a")).resolve("A.java");
+        Path b = Files.createDirectories(projectDir.resolve("b/src/b")).resolve("B.java");
+        Files.writeString(a, "package a; public record A(int value) { }");
+        Files.writeString(b, "package b; public class B { private final a.A a = new a.A(3); int get() { return a.value(); } }");
+        // b reads a through its class files, as the IDE's compiler leaves them
+        assertEquals(0, ToolProvider.getSystemJavaCompiler().run(null, null, null,
+                "--release", "21", "-d", projectDir.resolve("a/bin").toString(), a.toString()));
+
+        AnalysisModel.AnalyzeConfig config = new AnalysisModel.AnalyzeConfig(projectDir.toString(), jdkHome, "UTF-8",
+                List.of("java.base"), List.of(), List.of(), List.of(), false, false, List.of(
+                module(projectDir, "a", List.of()), module(projectDir, "b", List.of("a"))), null, null);
+        try (DaemonLauncher.Handle handle = new DaemonLauncher().launch(installDir, Path.of(jdkHome), List.of(), 30_000,
+                tempDir.resolve("daemon.log"));
+             DaemonClient client = new DaemonClient(handle.port(), 120_000)) {
+            client.handshake(MaddiDaemonProcess.PROTOCOL_VERSION);
+            JsonNode node = client.analyze("req-1", config, frame -> { });
+            assertEquals("result", node.path("type").asText(), node.toString());
+            AnalysisModel.Result result = client.objectMapper().treeToValue(node, AnalysisModel.Result.class);
+            assertEquals(0, result.parseErrorCount(), "unexpected parse errors");
+            // the editor finds the annotations by this path
+            assertEquals(List.of(a.toString().replace('\\', '/'), b.toString().replace('\\', '/')),
+                    result.elementAnnotations().stream().map(e -> SourcePath.of(e.uri())).distinct().sorted().toList());
+            client.shutdown();
+        }
+    }
+
+    private static AnalysisModel.ModuleSourceSet module(Path projectDir, String name, List<String> dependencies) {
+        Path module = projectDir.resolve(name);
+        return new AnalysisModel.ModuleSourceSet(name, List.of(module.resolve("src").toString()),
+                module.resolve("bin").toString(), false, 21, dependencies, List.of());
+    }
 
     @Test
     public void analyzeContainerViolationOverSocket(@TempDir Path projectDir) throws Exception {

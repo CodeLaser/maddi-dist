@@ -14,6 +14,8 @@ section in plain bullets: `- ` items, with `**bold**` and `` `code` `` as the on
   (VS Code) can name another release of the analyzer than the one bundled with the plugin, such as the one the project's
   build uses. "Find Versions" lists them; the chosen one is downloaded and tried before it is used. The first version to
   download is 0.9.8.
+- **Paths**: a project or library on a Windows drive, or below a directory with a space, `#`, `?` or `%` in its name, is
+  analysed, and in IntelliJ on Windows the results reach the editor.
 - Eclipse: analysing one project keeps the markers, hints and findings of the other projects in the workspace, and only
   the files whose markers changed are updated.
 

@@ -17,7 +17,6 @@
 
 package io.codelaser.maddi.ide.plugin.analysis;
 
-import java.net.URI;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -66,6 +65,7 @@ import com.intellij.psi.PsiJavaFile;
 import io.codelaser.maddi.ide.client.AnalysisModel;
 import io.codelaser.maddi.ide.client.DaemonChoice;
 import io.codelaser.maddi.ide.client.MaddiDaemonProcess;
+import io.codelaser.maddi.ide.client.SourcePath;
 import io.codelaser.maddi.ide.plugin.settings.MaddiConfigurable;
 import io.codelaser.maddi.ide.plugin.settings.MaddiDaemonVersions;
 import io.codelaser.maddi.ide.plugin.settings.MaddiJdks;
@@ -343,12 +343,12 @@ public final class MaddiAnalysisService implements Disposable {
     private void index(AnalysisModel.Result result) {
         Map<String, List<AnalysisModel.Finding>> fb = new HashMap<>();
         for (AnalysisModel.Finding f : result.findings()) {
-            String path = pathOf(f.uri());
+            String path = SourcePath.of(f.uri());
             if (path != null) fb.computeIfAbsent(path, k -> new ArrayList<>()).add(f);
         }
         Map<String, List<AnalysisModel.ElementAnnotation>> ab = new HashMap<>();
         for (AnalysisModel.ElementAnnotation e : result.elementAnnotations()) {
-            String path = pathOf(e.uri());
+            String path = SourcePath.of(e.uri());
             if (path != null) ab.computeIfAbsent(path, k -> new ArrayList<>()).add(e);
         }
         this.latest = result;
@@ -535,17 +535,6 @@ public final class MaddiAnalysisService implements Disposable {
 
     private void publishFailure(String kind, String message) {
         publishRun(l -> l.runFailed(kind, message == null ? "" : message));
-    }
-
-    /** maddi returns {@code file:///abs/File.java}; index/query by the bare path so VirtualFile paths match. */
-    private static String pathOf(String uri) {
-        if (uri == null) return null;
-        try {
-            URI parsed = URI.create(uri);
-            return parsed.getScheme() == null ? uri : parsed.getPath();
-        } catch (IllegalArgumentException e) {
-            return uri;
-        }
     }
 
     /** Where the daemon's own output goes: next to idea.log (Help → Show Log in Finder / Explorer). */

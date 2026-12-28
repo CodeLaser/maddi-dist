@@ -37,6 +37,7 @@ import io.codelaser.maddi.annotation.Immutable;
 import io.codelaser.maddi.cst.api.element.SourceSet;
 import io.codelaser.maddi.inspection.api.resource.InputConfiguration;
 import io.codelaser.maddi.inspection.resource.InputConfigurationImpl;
+import io.codelaser.maddi.inspection.resource.PathUri;
 import io.codelaser.maddi.inspection.resource.SourceSetImpl;
 import io.codelaser.maddi.support.SetOnce;
 import java.util.Objects;
@@ -178,7 +179,7 @@ public class InputConfigurationAssembler {
     }
 
     private static SourceSet libraryPart(String path) {
-        return new SourceSetImpl.Builder().setName(nameOfPart(path)).setUri(fileUri(path))
+        return new SourceSetImpl.Builder().setName(nameOfPart(path)).setUri(PathUri.ofPathOrUri(path))
                 .setLibrary(true).setExternalLibrary(true).build();
     }
 
@@ -190,12 +191,7 @@ public class InputConfigurationAssembler {
 
     /** Jars are named by their file name, as the javac-log route names them; directories keep their path. */
     private static String nameOfPart(String path) {
-        int slash = path.lastIndexOf('/');
-        return path.endsWith(".jar") && slash >= 0 ? path.substring(slash + 1) : path;
-    }
-
-    private static URI fileUri(String path) {
-        return path.contains(":") && !path.startsWith("/") ? URI.create(path) : URI.create("file:" + path);
+        return path.endsWith(".jar") ? PathUri.fileName(path) : path;
     }
 
     /**
@@ -203,8 +199,8 @@ public class InputConfigurationAssembler {
      * unbuilt module still has to be analysable, and a name is all the runtime needs.
      */
     private static URI uriOf(String outputPath, List<Path> sourceDirs) {
-        if (notBlank(outputPath)) return fileUri(outputPath);
-        return URI.create("file:" + (sourceDirs.isEmpty() ? "." : sourceDirs.getFirst().toString()));
+        if (notBlank(outputPath)) return PathUri.ofPathOrUri(outputPath);
+        return PathUri.ofPath(sourceDirs.isEmpty() ? "." : sourceDirs.getFirst().toString());
     }
 
     private static boolean hasModuleInfo(List<Path> sourceDirs) {
