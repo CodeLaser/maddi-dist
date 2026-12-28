@@ -222,6 +222,65 @@ public class TestIncrementalReanalysis {
                 annotations(second).toString().replace(warmDir.toString(), "DIR"));
     }
 
+    private static final String LOG = """
+            package x;
+            public class Log {
+                private int n;
+                public int print(Object o) { return n; }
+            }
+            """;
+    private static final String LOG_WITH_OVERLOAD = """
+            package x;
+            public class Log {
+                private int n;
+                public int print(Object o) { return n; }
+                public int print(String s) { return ++n; }
+            }
+            """;
+    private static final String LOG_USER = """
+            package x;
+            public class LogUser {
+                public int use(Log log) { return log.print("x"); }
+            }
+            """;
+    // relies on LogUser, not on Log
+    private static final String LOG_USER_USER = """
+            package x;
+            public class LogUserUser {
+                public String name(LogUser user) { return user.toString(); }
+            }
+            """;
+
+    @DisplayName("an added overload that an unchanged call now means: the caller is parsed and analysed again")
+    @Test
+    public void overloadAdded(@TempDir Path warmDir, @TempDir Path coldDir) throws Exception {
+        WarmAnalysisService service = new WarmAnalysisService(null, true);
+        DaemonProtocol.Result first = analyzeAll(warmDir, Map.of("x/Log.java", LOG, "x/LogUser.java", LOG_USER,
+                "x/LogUserUser.java", LOG_USER_USER, "x/Bad.java", BAD), service, false);
+
+        DaemonProtocol.Result second = analyzeAll(warmDir, Map.of("x/Log.java", LOG_WITH_OVERLOAD), service, false);
+        assertEquals(DaemonProtocol.OUTCOME_INCREMENTAL, second.outcome());
+        assertEquals(1, service.lastParsedAgain(), "LogUser; LogUserUser is rewired");
+        String log = "PARAMETER x.LogUser.use(x.Log):0:log";
+        assertTrue(annotations(first).get(log).contains("@NotModified"), () -> "" + annotations(first).get(log));
+        assertTrue(annotations(second).get(log).contains("@Modified"), () -> "" + annotations(second).get(log));
+
+        DaemonProtocol.Result cold = analyzeAll(coldDir, Map.of("x/Log.java", LOG_WITH_OVERLOAD,
+                "x/LogUser.java", LOG_USER, "x/LogUserUser.java", LOG_USER_USER, "x/Bad.java", BAD),
+                new WarmAnalysisService(null, false), false);
+        assertEquals(annotations(cold).toString().replace(coldDir.toString(), "DIR"),
+                annotations(second).toString().replace(warmDir.toString(), "DIR"));
+        assertEquals(findings(cold).toString().replace(coldDir.toUri().toString(), "DIR/"),
+                findings(second).toString().replace(warmDir.toUri().toString(), "DIR/"));
+
+        // and back: the call means print(Object) again
+        DaemonProtocol.Result third = analyzeAll(warmDir, Map.of("x/Log.java", LOG), service, false);
+        assertEquals(DaemonProtocol.OUTCOME_INCREMENTAL, third.outcome());
+        assertEquals(1, service.lastParsedAgain());
+        assertEquals(annotations(first), annotations(third));
+        assertEquals(findings(first), findings(third));
+    }
+
     @DisplayName("an edit that moves a type to another package: a cold run, which analyses it")
     @Test
     public void packageChanged(@TempDir Path dir) throws Exception {

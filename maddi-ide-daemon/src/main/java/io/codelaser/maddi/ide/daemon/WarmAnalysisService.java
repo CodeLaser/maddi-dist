@@ -214,11 +214,18 @@ public class WarmAnalysisService implements AnalyzeHandler {
     /* for tests: how many elements the last incremental run analysed; -1 when it fell back to the cold analysis */
     private int lastIncrementalScope;
 
+    /* for tests: how many dependents the last incremental run's re-parse parsed again, instead of rewiring them */
+    private int lastParsedAgain;
+
     /* for tests: whether the last result was read back from the store */
     private volatile boolean lastResultRestored;
 
     int lastIncrementalScope() {
         return lastIncrementalScope;
+    }
+
+    int lastParsedAgain() {
+        return lastParsedAgain;
     }
 
     boolean lastResultRestored() {
@@ -568,6 +575,16 @@ public class WarmAnalysisService implements AnalyzeHandler {
             return null;
         }
         ParseResult parseResult = summary.parseResult();
+        // the dependents that rely on a declaration the edit changed (an overload added, a supertype) were parsed again
+        // too, instead of rewired: from here on they are like the changed types, without values of the previous run
+        Set<TypeInfo> parsedAgain = summary.dependentsParsedAgain();
+        Set<TypeInfo> reparsed = new HashSet<>(changed);
+        reparsed.addAll(parsedAgain);
+        if (!parsedAgain.isEmpty()) {
+            LOGGER.info("incremental: the declarations of {} changed, {} dependent type(s) parsed again",
+                    summary.declarationsChanged(), parsedAgain.size());
+        }
+        lastParsedAgain = parsedAgain.size();
         Runtime runtime = inspector.runtime();
         boolean parallel = request.config().parallel();
 
@@ -584,16 +601,16 @@ public class WarmAnalysisService implements AnalyzeHandler {
         // (docs/design/incremental-and-overlay.md) and are seeded too, so they are analysed again
         Set<TypeInfo> seedTypes = Collections.newSetFromMap(new IdentityHashMap<>());
         Set<String> seedNames = new HashSet<>();
-        for (TypeInfo t : changed) seedNames.add(t.fullyQualifiedName());
+        for (TypeInfo t : reparsed) seedNames.add(t.fullyQualifiedName());
         Set<TypeInfo> carryFrom = null;
         Set<TypeInfo> seedPrevious = null;
         if (CUTOFF) {
-            // every previous primary type but the changed ones: the rewired ones, and whatever else the re-parse
+            // every previous primary type but the re-parsed ones: the rewired ones, and whatever else the re-parse
             // rebuilt; a kept type maps onto itself and is skipped (RunRewireTests does the same)
             Set<TypeInfo> previous = new HashSet<>(state.parseResult().primaryTypes());
-            previous.removeAll(changed);
+            previous.removeAll(reparsed);
             carryFrom = Set.copyOf(previous);
-            seedPrevious = Set.copyOf(changed);
+            seedPrevious = Set.copyOf(reparsed);
         } else {
             for (TypeInfo t : dependents) seedNames.add(t.fullyQualifiedName());
         }
@@ -601,7 +618,7 @@ public class WarmAnalysisService implements AnalyzeHandler {
             TypeInfo t = parseResult.findType(name);
             if (t != null) {
                 seedTypes.add(t);
-            } else if (changed.stream().anyMatch(c -> c.fullyQualifiedName().equals(name))) {
+            } else if (reparsed.stream().anyMatch(c -> c.fullyQualifiedName().equals(name))) {
                 // a changed type the re-parse no longer has by that name: renamed, or moved to another package. Its
                 // new type would be in neither the seed nor the carry, and stay unanalysed.
                 LOGGER.info("incremental: changed type {} is gone from the re-parse, analysing from scratch", name);
