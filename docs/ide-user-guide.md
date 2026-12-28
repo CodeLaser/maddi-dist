@@ -238,9 +238,18 @@ per folder where it matters; the setting's id is in the last column.
 | Warn about near misses | off | | `maddi.warnNearMisses` |
 | Closed world | off | the project is an application: no code outside it calls its public methods. IntelliJ: *Tools → maddi: Project Is an Application (Closed World)*, per project | `maddi.closedWorld` |
 | Incremental re-analysis (experimental) | off | after an edit, re-analyse only the changed types and what depends on them; Java only; a result is never certified, so turn it off for a full run; changing it restarts the daemon | `maddi.incrementalReanalysis` |
+| maddi version | Bundled | the release of the analyzer to run; see *Another maddi version* | `maddi.daemonVersion`, set by the command *Choose maddi Version* |
 | Daemon install override | empty | a daemon built from source, for developing maddi itself | `maddi.daemonInstall` |
 
 IntelliJ also has the Kotlin settings below.
+
+### Another maddi version
+
+Each plugin bundles the analyzer of its own release. To run another one, such as the version the project's build uses,
+so that both give the same verdicts: choose *Find Versions*, which asks GitHub for the list, then a version. It is
+downloaded (about 20 MB), checked against its published checksum and started once; if that fails, the setting stays as it
+was. *Bundled* goes back. In VS Code, the command **Choose maddi Version** shows this list. The first version that can
+be downloaded is 0.9.8.
 
 ## Kotlin (IntelliJ)
 

@@ -151,3 +151,26 @@ export class DaemonClient {
         this.socket = undefined;
     }
 }
+
+/**
+ * A client of the daemon on `port`, after the handshake. Both sides check the protocol version: a daemon from 0.9.6
+ * refuses another with an error, an older one acknowledges anything with its own version 1.
+ */
+export async function openClient(port: number, timeoutMs?: number): Promise<{ client: DaemonClient; ack: Frame }> {
+    const client = new DaemonClient(port, timeoutMs);
+    try {
+        await client.connect();
+        const ack = await client.handshake();
+        if (ack.type === 'error') {
+            throw new Error(`the maddi daemon refused this extension: ${ack.message ?? JSON.stringify(ack)}`);
+        }
+        if (ack.protocolVersion !== PROTOCOL_VERSION) {
+            throw new Error(`the maddi daemon (maddi ${ack.maddiVersion ?? 'unknown'}) speaks protocol `
+                + `${ack.protocolVersion}, this extension speaks ${PROTOCOL_VERSION}: use another version`);
+        }
+        return { client, ack };
+    } catch (e) {
+        client.dispose();
+        throw e;
+    }
+}

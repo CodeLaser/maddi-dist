@@ -4,14 +4,15 @@
  * Licensed under the Apache License, Version 2.0: http://www.apache.org/licenses/LICENSE-2.0
  */
 
-import * as fs from 'fs';
 import * as path from 'path';
 import * as vscode from 'vscode';
 import { PARTIAL_RESULT, PartialResult, Result, merge } from './analysisModel';
 import { buildConfig } from './configBuilder';
 import { chooseSolutionOrProject, csharpConfig } from './csharpProject';
-import { DaemonClient, Frame, PROTOCOL_VERSION } from './daemonClient';
-import { DaemonHandle, killDaemon, launchDaemon, launchFilePath } from './daemonLauncher';
+import { Frame, openClient } from './daemonClient';
+import { DaemonChoice } from './daemonInstaller';
+import { DaemonHandle, killDaemon, launchDaemon } from './daemonLauncher';
+import { DaemonVersions } from './daemonVersions';
 import { toDiagnostics } from './diagnostics';
 import { MaddiInlayHintsProvider } from './hints';
 import { CompileStatus, JAVA_EXTENSION_ID, compileWorkspace, waitForStandardServer } from './javaLanguageServer';
@@ -32,6 +33,11 @@ let daemon: DaemonHandle | undefined;
 let daemonIncremental = false;
 /** The front-end directory the running daemon was started with: a change of the setting relaunches it. */
 let daemonFrontEnds = '';
+/** The distribution the running daemon was started from: choosing another version relaunches it. */
+let daemonInstallDir = '';
+let versions: DaemonVersions;
+/** The daemon the run in progress starts or talks to: a failure then says which version the user chose. */
+let daemonAtWork: DaemonChoice | undefined;
 let diagnostics: vscode.DiagnosticCollection;
 let output: vscode.OutputChannel;
 let store: ResultStore;
@@ -70,12 +76,17 @@ export interface RunOutcome {
  */
 export interface MaddiApi {
     lastRun(): RunOutcome | undefined;
+    /** What *Choose maddi Version* shows, `> ` before the active item; undefined: not open, or still looking. */
+    versionsShown(): string[] | undefined;
+    /** Where the running daemon was started from. */
+    daemonInstallDir(): string;
 }
 
 export function activate(context: vscode.ExtensionContext): MaddiApi {
     diagnostics = vscode.languages.createDiagnosticCollection('maddi');
     output = vscode.window.createOutputChannel('maddi');
     store = new ResultStore();
+    versions = new DaemonVersions(context, output);
     const hints = new MaddiInlayHintsProvider(store);
 
     context.subscriptions.push(
@@ -98,11 +109,16 @@ export function activate(context: vscode.ExtensionContext): MaddiApi {
         vscode.workspace.onDidCloseTextDocument((document) => {
             if (isProjectJava(document)) store.closed(document.uri);
         }),
-        vscode.commands.registerCommand('maddi.analyze', () => analyzeCommand(context)),
+        vscode.commands.registerCommand('maddi.analyze', () => analyzeCommand()),
+        vscode.commands.registerCommand('maddi.chooseVersion', () => versions.choose()),
         vscode.commands.registerCommand('maddi.stop', () => stopCommand()),
         // the daemon is a child process: it does not go away with the window unless it is killed
         { dispose: () => stopDaemon() });
-    return { lastRun: () => lastRun };
+    return {
+        lastRun: () => lastRun,
+        versionsShown: () => versions.shown(),
+        daemonInstallDir: () => daemonInstallDir,
+    };
 }
 
 export function deactivate(): void {
@@ -160,7 +176,7 @@ function stopCommand(): void {
     stopDaemon();
 }
 
-async function analyzeCommand(context: vscode.ExtensionContext): Promise<void> {
+async function analyzeCommand(): Promise<void> {
     if (running) {
         // Before the run has saved the editors, it will read what is there now: the request is part of it. After,
         // it asks for one more run when this one ends, rather than being dropped (as the other front-ends do).
@@ -209,6 +225,7 @@ async function analyzeCommand(context: vscode.ExtensionContext): Promise<void> {
     runSummary = [];
     runSteps = [];
     runResultOutcome = undefined;
+    daemonAtWork = undefined;
     let again = false;
     void vscode.commands.executeCommand('setContext', 'maddi.running', true);
     try {
@@ -216,7 +233,7 @@ async function analyzeCommand(context: vscode.ExtensionContext): Promise<void> {
             { location: vscode.ProgressLocation.Notification, title: 'maddi', cancellable: true },
             (progress, token) => {
                 token.onCancellationRequested(() => stopCommand());
-                return analyze(context, folder, jdkHome, settings, project, progress);
+                return analyze(folder, jdkHome, settings, project, progress);
             });
         lastRun = { outcome: 'finished', message: runSummary.join('; '), resultOutcome: runResultOutcome, steps: runSteps };
     } catch (e) {
@@ -232,11 +249,12 @@ async function analyzeCommand(context: vscode.ExtensionContext): Promise<void> {
         // current are worse than none — they look like an answer.
         diagnostics.clear();
         store.clear();
-        const message = e instanceof Error ? e.message : String(e);
+        const reason = e instanceof Error ? e.message : String(e);
+        const chosen = chosenAtWork();
+        const message = chosen ? `maddi ${chosen.version}, chosen in the settings: ${reason}` : reason;
         lastRun = { outcome: 'failed', message };
         output.appendLine(`analysis failed: ${message}`);
-        vscode.window.showErrorMessage(`maddi: ${message}`, 'Show log')
-            .then((choice) => { if (choice) output.show(); });
+        showFailure(message, chosen);
     } finally {
         again = rerunRequested && !stopRequested;
         running = false;
@@ -245,11 +263,34 @@ async function analyzeCommand(context: vscode.ExtensionContext): Promise<void> {
         rerunRequested = false;
         void vscode.commands.executeCommand('setContext', 'maddi.running', false);
     }
-    if (again) void analyzeCommand(context);
+    if (again) void analyzeCommand();
+}
+
+/** The daemon at work, when it is a version the user chose. */
+function chosenAtWork(): DaemonChoice | undefined {
+    return daemonAtWork?.source === 'chosen' ? daemonAtWork : undefined;
+}
+
+/**
+ * Tell the user that the run failed, without waiting for the answer. On a version the user chose, the ways out are
+ * theirs to take, never automatic: another analyzer can give other verdicts.
+ */
+function showFailure(message: string, chosen: DaemonChoice | undefined): void {
+    const download = chosen?.downloadable ? `Download maddi ${chosen.version}` : undefined;
+    const bundled = chosen ? 'Use the bundled maddi' : undefined;
+    const actions = [download, bundled, 'Show log'].filter((a) => a !== undefined);
+    void vscode.window.showErrorMessage(`maddi: ${message}`, ...actions).then(async (action) => {
+        if (action === undefined) return;
+        if (action === 'Show log') {
+            output.show();
+            return;
+        }
+        const applied = await versions.apply(action === download ? chosen?.version ?? '' : '');
+        if (applied.version !== undefined) await analyzeCommand();
+    });
 }
 
 async function analyze(
-    context: vscode.ExtensionContext,
     folder: vscode.WorkspaceFolder,
     jdkHome: string,
     settings: vscode.WorkspaceConfiguration,
@@ -288,7 +329,9 @@ async function analyze(
     }
 
     progress.report({ message: 'starting the analysis daemon' });
-    const handle = await ensureDaemon(context, jdkHome, settings);
+    const handle = await ensureDaemon(jdkHome, settings);
+    const usedDaemon = daemonAtWork;
+    daemonAtWork = undefined; // the project model is not the daemon's
 
     progress.report({ message: 'building the project model' });
     // C#: the daemon's front end reads the project itself (MSBuild), so the request names its directory only
@@ -307,19 +350,9 @@ async function analyze(
     output.appendLine(input);
     runSummary.push(input);
 
-    const client = new DaemonClient(handle.port);
+    daemonAtWork = usedDaemon;
+    const { client, ack } = await openClient(handle.port);
     try {
-        await client.connect();
-        const ack = await client.handshake();
-        // both sides check the protocol version: a daemon from 0.9.6 refuses another with an error, an older one
-        // acknowledges anything with its own version 1
-        if (ack.type === 'error') {
-            throw new Error(`the maddi daemon refused this extension: ${ack.message ?? JSON.stringify(ack)}`);
-        }
-        if (ack.protocolVersion !== PROTOCOL_VERSION) {
-            throw new Error(`the maddi daemon (maddi ${ack.maddiVersion ?? 'unknown'}) speaks protocol `
-                + `${ack.protocolVersion}, this extension speaks ${PROTOCOL_VERSION}: use a daemon of the same release`);
-        }
         // WHICH daemon answered: the bundled one is a build, not a version, and a stale bundle presents as an
         // analyzer regression rather than as a stale bundle (2026-08-24). See DaemonMain's build stamp.
         output.appendLine(`daemon build ${ack.buildStamp ?? 'unknown'}`);
@@ -383,30 +416,19 @@ function applyResult(result: Result): void {
 }
 
 async function ensureDaemon(
-    context: vscode.ExtensionContext,
     jdkHome: string,
     settings: vscode.WorkspaceConfiguration): Promise<DaemonHandle> {
     const incremental = settings.get<boolean>('incrementalReanalysis') ?? false;
     const frontEnds = settings.get<string>('frontEnds')?.trim() ?? '';
+    const choice = versions.choice(settings);
+    daemonAtWork = choice;
+    if (choice.problem) throw new Error(choice.problem);
     if (daemon && daemon.process.exitCode === null && incremental === daemonIncremental
-        && frontEnds === daemonFrontEnds) return daemon;
+        && frontEnds === daemonFrontEnds && choice.installDir === daemonInstallDir) return daemon;
     stopDaemon();
 
-    const configured = settings.get<string>('daemonInstall')?.trim();
-    const installDir = configured && configured.length > 0
-        ? configured
-        : path.join(context.extensionPath, 'daemon');
-    // Say which setting to change: an override that holds no daemon is a stale setting, not a broken install, and
-    // the bare launcher path left the user to work that out (the IntelliJ plugin says the same since 0.9.6).
-    if (!fs.existsSync(launchFilePath(installDir))) {
-        throw new Error(configured
-            ? `maddi.daemonInstall is set to ${installDir}, which holds no maddi daemon (no ${path.relative(installDir,
-                launchFilePath(installDir))}). Clear the setting to use the daemon bundled with the extension, or point `
-              + 'it at a daemon distribution (the directory containing bin/ and lib/).'
-            : `the daemon bundled with the extension is missing from ${installDir}. Reinstall the extension, or set `
-              + 'maddi.daemonInstall to a daemon distribution.');
-    }
-    output.appendLine(`starting the daemon from ${installDir} on ${jdkHome}`);
+    const { installDir, source, version } = choice;
+    output.appendLine(`starting maddi ${version ?? '(unknown version)'} (${source}) from ${installDir} on ${jdkHome}`);
     daemon = await launchDaemon({
         installDir,
         jdkHome,
@@ -417,6 +439,7 @@ async function ensureDaemon(
     });
     daemonIncremental = incremental;
     daemonFrontEnds = frontEnds;
+    daemonInstallDir = installDir;
     output.appendLine(`daemon listening on port ${daemon.port}`);
     return daemon;
 }

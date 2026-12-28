@@ -7,9 +7,11 @@
 import * as assert from 'assert';
 import * as childProcess from 'child_process';
 import * as fs from 'fs';
+import * as os from 'os';
 import * as path from 'path';
 import * as vscode from 'vscode';
 import type { MaddiApi, RunOutcome } from '../extension';
+import { publish } from '../test/releases';
 
 /*
  * The UI tests: this file runs inside a real VS Code (see .vscode-test.mjs), with redhat.java and this extension
@@ -181,6 +183,102 @@ describe('incremental re-analysis', function () {
         assert.deepStrictEqual(await hintsOf(FILES), incremental);
     });
 });
+
+/** Another maddi version than the bundled one (maddi-dist#8), from a local copy of the releases: this build's daemon. */
+describe('another maddi version', function () {
+
+    const GOOD = '9.9.1';
+    const BROKEN = '9.9.2'; // its main class does not exist
+
+    const settings = () => vscode.workspace.getConfiguration('maddi');
+    let api: MaddiApi;
+    let releases: string;
+    let override: string | undefined;
+
+    before(async function () {
+        const extension = vscode.extensions.getExtension<MaddiApi>(EXTENSION_ID);
+        assert.ok(extension);
+        api = await extension.activate();
+        override = settings().get<string>('daemonInstall');
+        const daemon = daemonInstall() ?? path.resolve(__dirname, '..', '..', 'daemon');
+        releases = fs.mkdtempSync(path.join(os.tmpdir(), 'maddi-vscode-releases-'));
+        const files = new Map<string, Buffer>();
+        for (const dir of ['bin', 'lib']) {
+            for (const name of fs.readdirSync(path.join(daemon, dir))) {
+                files.set(`maddi/${dir}/${name}`, fs.readFileSync(path.join(daemon, dir, name)));
+            }
+        }
+        publish(releases, GOOD, files);
+        const launch = 'maddi/bin/maddi-ide-daemon.launch';
+        files.set(launch, Buffer.from(files.get(launch)!.toString().replace(/^main=.*/m, 'main=no.such.Daemon')));
+        publish(releases, BROKEN, files);
+        process.env.MADDI_RELEASES = releases;
+    });
+
+    after(async function () {
+        delete process.env.MADDI_RELEASES;
+        await settings().update('daemonVersion', undefined, vscode.ConfigurationTarget.Global);
+        await settings().update('daemonInstall', override, vscode.ConfigurationTarget.Global);
+        fs.rmSync(releases, { recursive: true, force: true });
+    });
+
+    /** Open the list, take its steps, and return how the command ended. */
+    async function choose(...labels: string[]): Promise<{ version?: string; error?: string }> {
+        const ended = vscode.commands.executeCommand<{ version?: string; error?: string }>('maddi.chooseVersion');
+        for (const label of labels) {
+            const shown = await until(() => api.versionsShown()?.some((s) => s.replace('> ', '').startsWith(label))
+                ? api.versionsShown() : undefined, `'${label}' in the list`);
+            log('versions', shown);
+            for (let i = 0; !api.versionsShown()?.some((s) => s.startsWith(`> ${label}`)); i++) {
+                assert.ok(i < 20, `cannot get to '${label}': ${JSON.stringify(api.versionsShown())}`);
+                await vscode.commands.executeCommand('workbench.action.quickOpenSelectNext');
+                await pause(200);
+            }
+            await vscode.commands.executeCommand('workbench.action.acceptSelectedQuickOpenItem');
+        }
+        return ended;
+    }
+
+    it('says that the override goes first', async function () {
+        if (!override) this.skip();
+        assert.match((await choose()).error ?? '', /maddi\.daemonInstall/);
+    });
+
+    it('refuses a version that does not start, and leaves the setting', async function () {
+        await settings().update('daemonInstall', undefined, vscode.ConfigurationTarget.Global);
+        const outcome = await choose('Find Versions', BROKEN);
+        assert.match(outcome.error ?? '', new RegExp(`^maddi ${BROKEN} cannot be used`), JSON.stringify(outcome));
+        assert.strictEqual(settings().get('daemonVersion'), '');
+    });
+
+    it('downloads a version, and analyses on it', async function () {
+        assert.deepStrictEqual(await choose(GOOD), { version: GOOD });
+        assert.strictEqual(settings().get('daemonVersion'), GOOD);
+        await analyzeAndCheck(api);
+        assert.strictEqual(path.basename(api.daemonInstallDir()), `daemon-${GOOD}`);
+    });
+
+    it('does not run another daemon when the chosen one is gone', async function () {
+        fs.rmSync(api.daemonInstallDir(), { recursive: true });
+        await vscode.commands.executeCommand('maddi.analyze');
+        const run = api.lastRun();
+        assert.strictEqual(run?.outcome, 'failed');
+        assert.strictEqual(run?.message, `maddi ${GOOD}, chosen in the settings: it is not installed`);
+    });
+});
+
+function pause(ms: number): Promise<void> {
+    return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+async function until<T>(value: () => T | undefined, what: string): Promise<T> {
+    for (let i = 0; i < 150; i++) {
+        const v = value();
+        if (v !== undefined) return v;
+        await pause(200);
+    }
+    throw new Error(`waited 30 s for ${what}`);
+}
 
 /** Run Analyze with maddi; it resolves when the run has ended. Fails unless it finished. */
 async function analyzeAndCheck(api: MaddiApi): Promise<RunOutcome> {

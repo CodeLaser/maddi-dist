@@ -46,6 +46,11 @@
         "command": "maddi.stop",
         "title": "Stop maddi Analysis",
         "category": "maddi"
+      },
+      {
+        "command": "maddi.chooseVersion",
+        "title": "Choose maddi Version",
+        "category": "maddi"
       }
     ],
     "configuration": {
@@ -56,10 +61,15 @@
           "default": "",
           "markdownDescription": "Home of a **JDK 25 or later**. maddi runs on this and reads `java.base` from it; it is not the JDK the project targets, nor the one VS Code runs on. Required."
         },
+        "maddi.daemonVersion": {
+          "type": "string",
+          "default": "",
+          "markdownDescription": "The maddi version that analyses, such as the one the project's build uses. Empty uses the one bundled with the extension. Set it with the command **Choose maddi Version**, which lists the versions, downloads the chosen one and tries it."
+        },
         "maddi.daemonInstall": {
           "type": "string",
           "default": "",
-          "markdownDescription": "Directory of the maddi daemon distribution (containing `bin/` and `lib/`). Empty uses the copy bundled with the extension."
+          "markdownDescription": "Directory of the maddi daemon distribution (containing `bin/` and `lib/`), for developing maddi itself. It goes before `#maddi.daemonVersion#`. Empty uses that version, or the copy bundled with the extension."
         },
         "maddi.daemonXmxMb": {
           "type": "number",

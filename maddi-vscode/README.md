@@ -38,6 +38,7 @@ annotation, which hints are shown, and the settings:
 | `maddi.closedWorld` | off | the folder is an application: no code outside it calls its public methods |
 | `maddi.incrementalReanalysis` | off | experimental: after an edit, re-analyse only what changed; such a result is never certified |
 | `maddi.daemonXmxMb` | 4096 | the analysis process's heap, in MB |
+| `maddi.daemonVersion` | the bundled one | the maddi version that analyses, such as the one your build uses; the command **Choose maddi Version** lists, downloads and tries them |
 | `maddi.daemonInstall` | empty | a daemon built from source, for developing maddi itself |
 | `maddi.frontEnds` | empty | a directory of front ends for other languages; with one for C#, a workspace holding a solution or a `.csproj` is analysed as C#, all its projects together |
 

@@ -86,6 +86,15 @@ run the start scripts in `bin/`: it starts `<maddi.jdkHome>/bin/java` with what 
 the class path relative to the daemon directory (`daemonLauncher.ts`, maddi-dist#9). Node does not spawn a `.bat`
 without a shell, and the `.bat` failed on a long install path anyway.
 
+## Another maddi version
+
+*Choose maddi Version* (`daemonVersions.ts`) downloads the daemon of another release into the extension's global storage,
+starts it once, and only then writes `maddi.daemonVersion` (maddi-dist#8). `daemonInstaller.ts` is the port of
+`DaemonInstaller` and `DaemonChoice` in maddi-ide-client: same releases, same installed layout, so change them together.
+`zip.ts` reads the zip, as Node has no reader and the extension has no run-time dependencies. To try a daemon before
+its release is published, start VS Code with `MADDI_RELEASES` naming a directory with `releases.json` (GitHub's list) and
+`v<version>/maddi-daemon-<version>.zip` with its `.sha256`.
+
 ## Tests
 
 - `npm test` (`task vscode:test`): unit tests of the modules that do not need VS Code, on Node's test runner. The
@@ -100,6 +109,7 @@ without a shell, and the `.bat` failed on a long install path anyway.
   edit. A second suite turns on incremental re-analysis and edits `Box`, between `Cell`, which `Box` uses, and
   `Shelf`, which uses both and is rewired: only `Box` is parsed again, `Cell` keeps its hints, `Shelf` picks up the
   change, an edit `Shelf` cannot see leaves it as it was (the early cutoff holds), and a cold run says the same.
+  A third suite publishes two versions in a local copy of the releases, one broken, and chooses them from the list.
   A window opens while they run; on Linux without a display, run them under `xvfb-run`.
   They need a JDK 25 or later for the daemon (`MADDI_JDK_HOME`, else `java_home -v 25+` on macOS, else `JAVA_HOME`)
   and a daemon distribution (`MADDI_DAEMON_INSTALL`, else the bundled `daemon/`, else `maddi-ide-daemon`'s
