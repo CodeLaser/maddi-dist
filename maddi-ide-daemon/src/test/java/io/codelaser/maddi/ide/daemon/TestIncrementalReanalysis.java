@@ -281,6 +281,43 @@ public class TestIncrementalReanalysis {
         assertEquals(findings(first), findings(third));
     }
 
+    private static final String MARKED = "package x;\npublic interface Marked { }\n";
+    private static final String ARGUMENT = "package x;\npublic class Argument { }\n";
+    private static final String TARGET = """
+            package x;
+            public class Target {
+                private int n;
+                public int put(Object o) { return n; }
+                public int put(Marked m) { return n++; }
+            }
+            """;
+    private static final String TARGET_USER = """
+            package x;
+            public class TargetUser {
+                public int use(Target target) { return target.put(new Argument()); }
+            }
+            """;
+
+    /*
+     Neither method changes, and both exist before and after: only the call in the unedited TargetUser goes from one to
+     the other. The incremental run must say what a cold run says.
+     */
+    @DisplayName("a class gets an interface: an unedited call goes to another existing method, which modifies")
+    @Test
+    public void callMovesBetweenExistingMethods(@TempDir Path warmDir, @TempDir Path coldDir) throws Exception {
+        WarmAnalysisService service = new WarmAnalysisService(null, true);
+        analyzeAll(warmDir, Map.of("x/Marked.java", MARKED, "x/Argument.java", ARGUMENT, "x/Target.java", TARGET,
+                "x/TargetUser.java", TARGET_USER), service, false);
+        String edited = ARGUMENT.replace("class Argument", "class Argument implements Marked");
+        DaemonProtocol.Result second = analyzeAll(warmDir, Map.of("x/Argument.java", edited), service, false);
+        assertEquals(DaemonProtocol.OUTCOME_INCREMENTAL, second.outcome());
+
+        DaemonProtocol.Result cold = analyzeAll(coldDir, Map.of("x/Marked.java", MARKED, "x/Argument.java", edited,
+                "x/Target.java", TARGET, "x/TargetUser.java", TARGET_USER), new WarmAnalysisService(null, false), false);
+        assertEquals(annotations(cold).toString().replace(coldDir.toString(), "DIR"),
+                annotations(second).toString().replace(warmDir.toString(), "DIR"));
+    }
+
     @DisplayName("an edit that moves a type to another package: a cold run, which analyses it")
     @Test
     public void packageChanged(@TempDir Path dir) throws Exception {
