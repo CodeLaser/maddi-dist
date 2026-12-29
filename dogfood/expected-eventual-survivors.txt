@@ -410,6 +410,7 @@ io.codelaser.maddi.cst.impl.expression.eval.EvalInequality
 io.codelaser.maddi.cst.impl.expression.eval.EvalInlineConditional
 io.codelaser.maddi.cst.impl.expression.eval.EvalInstanceOf
 io.codelaser.maddi.cst.impl.expression.eval.EvalNegation
+io.codelaser.maddi.cst.impl.expression.eval.EvalNegation.Entry
 io.codelaser.maddi.cst.impl.expression.eval.EvalOr
 io.codelaser.maddi.cst.impl.expression.eval.EvalOr.R
 io.codelaser.maddi.cst.impl.expression.eval.EvalProduct
