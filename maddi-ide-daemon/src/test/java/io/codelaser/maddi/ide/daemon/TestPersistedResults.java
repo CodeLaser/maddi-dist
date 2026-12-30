@@ -198,4 +198,29 @@ public class TestPersistedResults {
         Files.writeString(projectDir.resolve("src/x/C.java"), "package x; class C {}");
         assertNotEquals(k3.sources(), store.key(config).sources());
     }
+
+    @DisplayName("the key: a lombok.config above the source directory is added, edited, removed")
+    @Test
+    public void lombokConfig(@TempDir Path projectDir, @TempDir Path storeDir) throws Exception {
+        Path src = projectDir.resolve("module/src/x/A.java");
+        Files.createDirectories(src.getParent());
+        Files.writeString(src, "package x; class A {}");
+        DaemonProtocol.AnalyzeConfig config = new DaemonProtocol.AnalyzeConfig(projectDir.toString(),
+                System.getProperty("java.home"), "UTF-8", List.of("java.base"),
+                List.of(new DaemonProtocol.SourceRoot("main", "module/src", false)), List.of(), List.of(), false, false);
+        ResultStore store = new ResultStore(storeDir);
+        ResultStore.Key none = store.key(config);
+
+        Path lombokConfig = projectDir.resolve("lombok.config");
+        Files.writeString(lombokConfig, "lombok.accessors.chain = true\n");
+        ResultStore.Key added = store.key(config);
+        assertNotEquals(none.sources(), added.sources());
+        assertEquals(added, store.key(config), "stable");
+
+        Files.writeString(lombokConfig, "lombok.accessors.chain = false\n");
+        assertNotEquals(added.sources(), store.key(config).sources());
+
+        Files.delete(lombokConfig);
+        assertEquals(none, store.key(config));
+    }
 }

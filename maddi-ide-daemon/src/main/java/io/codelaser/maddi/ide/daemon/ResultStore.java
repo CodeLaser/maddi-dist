@@ -58,7 +58,8 @@ import com.fasterxml.jackson.databind.json.JsonMapper;
  *     <li>the JDK the daemon runs on, and the one the configuration names;</li>
  *     <li>the class path of the project: a jar by its path, size and modification time (a jar in a build cache does
  *     not change in place), a directory, such as a compiler's output, by the content of its files;</li>
- *     <li>the sources: the content of every file under every source directory.</li>
+ *     <li>the sources: the content of every file under every source directory, and of the {@code lombok.config} files
+ *     in the directories above it, which decide what Lombok generates.</li>
  * </ul>
  * The key is computed before the parse: a file that changes during the run then makes the stored entry miss, never
  * hit with a result of other sources. Only the result is stored, not the model: the daemon's other requests
@@ -166,6 +167,7 @@ public final class ResultStore {
             Path path = resolve(work, dir);
             if (path != null && Files.isDirectory(path)) contents(sources, path);
             else update(sources, "absent");
+            if (path != null) lombokConfigsAbove(sources, path);
         }
         return new Key(engine(), hex(jdk), hex(classPath), hex(sources));
     }
@@ -301,6 +303,17 @@ public final class ResultStore {
             return path.isAbsolute() ? path : work.resolve(path);
         } catch (RuntimeException e) {
             return null;
+        }
+    }
+
+    /* the lombok.config files in the directories above root; those below it are among its contents */
+    private static void lombokConfigsAbove(MessageDigest digest, Path root) throws IOException {
+        for (Path dir = root.toAbsolutePath().normalize().getParent(); dir != null; dir = dir.getParent()) {
+            Path config = dir.resolve("lombok.config");
+            if (Files.isRegularFile(config)) {
+                update(digest, config.toString());
+                file(digest, config);
+            }
         }
     }
 
